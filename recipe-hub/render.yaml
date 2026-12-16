@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: recipe-hub
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false          # 在 Render 控制台填 Neon 连接串
+      - key: SECRET_KEY
+        generateValue: true  # Render 自动生成随机密钥
+      - key: COOKIE_SECURE
+        value: "True"
+      - key: ADMIN_USERNAME
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: NOTIFY_CHANNEL
+        value: wecom
+      - key: WECOM_CORP_ID
+        sync: false
+      - key: WECOM_AGENT_ID
+        sync: false
+      - key: WECOM_SECRET
+        sync: false
+      - key: WECOM_TO_USER
+        sync: false

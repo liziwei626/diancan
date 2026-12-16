@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>我的订单 · 菜谱小站</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+  <header class="nav"></header>
+  <main>
+    <div class="toolbar"><h1>📦 我的订单</h1></div>
+    <div id="wrap"><div class="empty">加载中…</div></div>
+  </main>
+  <script src="/static/js/app.js"></script>
+  <script>
+    const wrap = document.getElementById("wrap");
+    const STATUS = { pending: "待确认", confirmed: "已确认", cancelled: "已取消" };
+
+    async function load() {
+      try {
+        const orders = await api("/api/orders");
+        if (!orders.length) { wrap.innerHTML = '<div class="empty">还没有订单，去<a href="/">首页</a>点几道菜吧～</div>'; return; }
+        wrap.innerHTML = orders.map(o => `
+          <div class="detail" style="margin-bottom:18px;padding:18px 22px">
+            <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">
+              <strong>订单 #${o.id}</strong>
+              <span class="pill ${o.status}">${STATUS[o.status] || o.status}</span>
+              <span style="color:#8a8378;font-size:14px;margin-left:auto">${o.created_at ? new Date(o.created_at).toLocaleString() : ""}</span>
+            </div>
+            <ul style="margin:0;padding-left:18px">
+              ${o.items.map(i => `<li>${escapeHtml(i.recipe_title || ("菜谱#" + i.recipe_id))} × ${i.quantity}</li>`).join("")}
+            </ul>
+          </div>`).join("");
+      } catch (e) {
+        if (e.status === 401) { location.href = "/login"; return; }
+        wrap.innerHTML = `<div class="empty">加载失败：${escapeHtml(e.message)}</div>`;
+      }
+    }
+    load();
+  </script>
+</body>
+</html>

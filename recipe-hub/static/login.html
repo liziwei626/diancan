@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>登录 · 菜谱小站</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+  <header class="nav"></header>
+  <main>
+    <div class="auth-wrap">
+      <div class="auth-card">
+        <h1>登录</h1>
+        <div class="field">
+          <label>用户名或邮箱</label>
+          <input type="text" id="username" autocomplete="username">
+        </div>
+        <div class="field">
+          <label>密码</label>
+          <input type="password" id="password" autocomplete="current-password">
+        </div>
+        <div class="form-msg" id="msg"></div>
+        <button class="btn" style="width:100%" id="btn">登录</button>
+        <p style="text-align:center;color:#8a8378;margin-top:16px">
+          还没有账号？<a href="/register">立即注册</a>
+        </p>
+      </div>
+    </div>
+  </main>
+  <script src="/static/js/app.js"></script>
+  <script>
+    renderNav("");
+    const msg = document.getElementById("msg");
+    async function doLogin() {
+      const username = document.getElementById("username").value.trim();
+      const password = document.getElementById("password").value;
+      msg.className = "form-msg"; msg.textContent = "";
+      if (!username || !password) { msg.className = "form-msg error"; msg.textContent = "请填写完整"; return; }
+      try {
+        await api("/api/auth/login", { method: "POST", body: { username, password } });
+        msg.className = "form-msg ok"; msg.textContent = "登录成功，跳转中…";
+        setTimeout(() => location.href = "/", 500);
+      } catch (e) {
+        msg.className = "form-msg error"; msg.textContent = e.message;
+      }
+    }
+    document.getElementById("btn").onclick = doLogin;
+    document.getElementById("password").addEventListener("keydown", e => { if (e.key === "Enter") doLogin(); });
+  </script>
+</body>
+</html>

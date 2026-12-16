@@ -1,0 +1,22 @@
+name: Deploy to Render
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render Deploy Hook
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK" ]; then
+            echo "::error::未配置 secrets.RENDER_DEPLOY_HOOK"
+            exit 1
+          fi
+          echo "触发 Render 部署…"
+          curl -fsSL -X POST "$RENDER_DEPLOY_HOOK"
+          echo "已触发部署，请到 Render 控制台查看进度。"
