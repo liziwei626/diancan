@@ -45,6 +45,17 @@ render.yaml · requirements.txt · .env.example
 - 管理员：`admin / admin12345`
 - 普通用户：自行注册
 
+### GitHub Pages 静态演示站（`*.github.io` 免费域名，无需后端）
+
+push 到 `main` 后，Actions「Deploy Static Demo (GitHub Pages)」会自动构建 `scripts/build_static_site.py` 产出的静态演示站并发布到：
+
+```
+https://liziwei626.github.io/diancan/
+```
+
+首次启用只需一步：仓库 **Settings → Pages → Build and deployment → Source 选 GitHub Actions**，然后在 Actions 里 Re-run 该工作流（或任意 push 自动触发）。
+> 私有仓库启用 Pages 需要 GitHub Pro；免费计划可将仓库设为 Public 后启用。该站为演示模式：前端全功能可用，数据由浏览器 `localStorage` 模拟（`static/js/demo-api.js`），顶部有明确提示；真实后端版本见上方 Codespaces/Render 方式。
+
 ## 四、本地运行
 
 ```bash

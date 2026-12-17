@@ -19,6 +19,7 @@ env/
 # 采集缓存 / 临时文件
 .cache/
 .pytest_cache/
+site/
 tmp/
 *.log
 
