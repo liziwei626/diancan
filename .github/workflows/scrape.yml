@@ -26,6 +26,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: scrape-recipes
+  cancel-in-progress: false
+
 jobs:
   scrape:
     runs-on: ubuntu-latest
@@ -85,6 +89,8 @@ jobs:
             echo "没有新增菜谱或图片"
           else
             git commit -m "chore(data): 采集菜谱 $(date -u +%Y-%m-%d)"
-            git pull --rebase origin main || true
-            git push || echo "推送失败（可能有并发提交），本次数据已生成"
+            git fetch origin main || true
+            # 以本地数据为准合并远端（本地是超集），避免并发 push 冲突
+            git merge -X ours origin/main -m "merge: 同步远端数据" || true
+            git push || echo "推送失败（可能有并发提交），数据将在下次运行补齐"
           fi
