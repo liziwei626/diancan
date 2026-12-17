@@ -1,0 +1,30 @@
+name: Net Probe
+
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/netprobe.yml"]
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe sites
+        run: |
+          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36"
+          for u in \
+            "https://www.xiachufang.com/" \
+            "https://www.xiachufang.com/category/40076/" \
+            "https://www.douguo.com/" \
+            "https://www.douguo.com/caipu/" \
+            "https://www.xiangha.com/" \
+            "https://www.xiangha.com/caipu/"; do
+            code=$(curl -s -o /tmp/o.html -w "%{http_code}" -m 20 -A "$UA" -H "Accept-Language: zh-CN,zh;q=0.9" "$u")
+            echo "$code $(wc -c < /tmp/o.html) $u"
+          done
+          echo "--- image cdn ---"
+          curl -s -L -o /tmp/i.jpg -w "%{http_code} %{size_download} %{content_type}\n" -m 20 -A "$UA" "https://aka.doubaocdn.com/s/Oge5DPZDp1"
+          echo "--- xiachufang detail ---"
+          curl -s -o /tmp/d.html -w "%{http_code} %{size_download}\n" -m 20 -A "$UA" "https://www.xiachufang.com/recipe/107760890/"
+          head -c 200 /tmp/d.html
