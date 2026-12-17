@@ -174,3 +174,13 @@ Pages 部署：`.github/workflows/pages.yml`，push `main` 自动构建发布。
 | `QQ_BOT_APPID` / `QQ_BOT_SECRET` / `QQ_GROUP_ID` | QQ 机器人 |
 | `WECOM_CORP_ID` / `WECOM_AGENT_ID` / `WECOM_SECRET` / `WECOM_TO_USER` | 企业微信 |
 | `RENDER_DEPLOY_HOOK` | Render 后端部署（可选） |
+## 十三、菜品分类与自由搭配
+
+- 每条菜谱带 `category`（家常菜 / 下饭菜 / 快手菜 / 素菜 / 凉菜 / 汤羹 / 粥品 / 早餐 / 午餐 / 晚餐 / 夜宵 / 下午茶 / 私房菜 / 农家菜 / 开胃菜 / 宴客菜 / 懒人食谱 / 二人世界 / 生日 / 宿舍 / 肉类 / 蛋奶 / 鱼类 / 水产 / 蔬菜 / 豆类 / 五谷杂粮 / 烘焙 / 主食 / 甜品）
+- 首页分类胶囊一键筛选；接口 `GET /api/categories`、`GET /api/recipes?category=汤羹`
+- **自由搭配** `/combo`：跨分类勾选菜品 → 自动合并食材清单（同名食材聚合用量）→ 一键加入购物车，或保存为搭配（写入 `data/store/combos/<id>.json`）
+
+```bash
+python scripts/scrape_recipes.py --source xiangha --pages 2 --new-pages 140 --limit 900
+python scripts/backfill_categories.py --pages 4
+```
