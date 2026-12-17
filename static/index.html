@@ -55,8 +55,8 @@
         box.innerHTML = "";
         const all = document.createElement("button");
         all.className = "chip active";
-        const browseTotal = (typeof d.titled_count === "number" ? d.titled_count : d.total);
-        all.textContent = "全部 " + browseTotal;
+        const browseTotal = d.group_count || d.titled_count || d.total;
+        all.textContent = "全部 " + browseTotal + " 道";
         all.onclick = () => selectCat("", all);
         box.appendChild(all);
         const missing = document.createElement("button");
@@ -136,7 +136,7 @@
         ${imageOrPlaceholder(r.image_url, r.title, "thumb")}
         <div class="body">
           <h3><a href="/recipe?id=${r.id}">${escapeHtml(r.title)}</a></h3>
-          <div class="src">来源：${escapeHtml(sourceLabel(r.source))} · ${escapeHtml(r.category || "其他")}${r.has_detail === false ? ' · <span style="color:#e8590c">待补全</span>' : ""}</div>
+          <div class="src">来源：${escapeHtml(sourceLabel(r.source))} · ${escapeHtml(r.category || "其他")}${r.n > 1 ? ` · <b style="color:#e8590c">${r.n} 种做法</b>` : ""}${r.has_detail === false ? ' · <span style="color:#e8590c">待补全</span>' : ""}</div>
           <div class="actions">
             <a class="btn sm" href="/recipe?id=${r.id}">查看</a>
           </div>

@@ -221,3 +221,13 @@ python scripts/enrich.py --reparse                        # 离线重解析
 python scripts/build_index.py --sitemap-shards 20 --pages 8 --new-pages 300 --target 200000
 python scripts/enrich.py --limit 60
 ```
+
+## 十六、同名菜合并（做法1/做法2/…）+ 标题批量补全
+
+- 构建时按**归一化菜名**分组（去括号、去空格、去“的做法/家常版/正宗”等后缀，小写化）
+- 同名合并为一张卡片，卡片标注“N 种做法”；详情页用标签页展示 `做法1 / 做法2 / …`
+- 实测：12,895 条有标题的菜谱合并为 **9,791 道菜**，其中 **1,852 道有 2 种以上做法**（回锅肉 7 种）
+- 产物：`data/variants.json`（仅存多做法分组，约 1MB），索引条目带 `g`（组ID）与 `n`（做法数）
+- **标题批量补全**：`scripts/fill_titles.py` 只写 `data/titles.json`（id→标题/封面/分类）与
+  `data/index/backfill_state.json`（翻页游标），不再重写 30MB 的 index.json；
+  `backfill_titles.yml` 每 4 小时跑 1500 页（并发 4），构建时合并进索引

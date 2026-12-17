@@ -169,6 +169,24 @@
   var ALL_PROMISE = null;
   var DETAILS = null;
   var DETAILS_PROMISE = null;
+  var VARIANTS = null;
+  var VARIANTS_PROMISE = null;
+
+  async function ensureVariants() {
+    if (VARIANTS) return VARIANTS;
+    if (!VARIANTS_PROMISE) {
+      VARIANTS_PROMISE = (async function () {
+        try {
+          var r = await realFetch("data/variants.json", { cache: "no-cache" });
+          VARIANTS = r.ok ? await r.json() : {};
+        } catch (e) {
+          VARIANTS = {};
+        }
+        return VARIANTS;
+      })();
+    }
+    return VARIANTS_PROMISE;
+  }
 
   function normalize(x) {
     var img = x.img || x.image_url || null;
@@ -314,7 +332,13 @@
     var R = await recipes();
     if (path === "/api/categories" && method === "GET") {
       if (MANIFEST) {
-        return ok({ total: MANIFEST.total, detail_count: MANIFEST.detail_count, items: MANIFEST.categories });
+        return ok({
+          total: MANIFEST.total,
+          group_count: MANIFEST.group_count || MANIFEST.titled_count,
+          titled_count: MANIFEST.titled_count,
+          detail_count: MANIFEST.detail_count,
+          items: MANIFEST.categories,
+        });
       }
       var Dm = await ensureDetails();
       var counter = {};
@@ -348,13 +372,25 @@
         return true;
       });
       var totalCount = MANIFEST
-        ? (q || cat || detail ? list.length : (MANIFEST.titled_count || MANIFEST.total))
-        : list.length;
+        ? (q || cat || detail ? null : (MANIFEST.group_count || MANIFEST.titled_count || MANIFEST.total))
+        : null;
+      // 同名菜合并：同一组只展示一张卡片
+      var seen = {};
+      var deduped = [];
+      list.forEach(function (r) {
+        var k = r.g || ("id" + r.id);
+        if (seen[k]) return;
+        seen[k] = 1;
+        deduped.push(r);
+      });
+      list = deduped;
+      if (totalCount === null) totalCount = list.length;
       var s = (page - 1) * size;
       var items = list.slice(s, s + size).map(function (x) {
         return {
           id: x.id, title: x.title, source: x.source, category: x.category,
           source_url: x.source_url, image_url: x.img, has_detail: !!x.has_detail,
+          g: x.g || null, n: x.n || 1,
         };
       });
       return ok({ total: totalCount, page: page, page_size: size, items: items });
@@ -390,7 +426,31 @@
       }
       if (!one) return result(404, "菜谱不存在");
       var Dt = await ensureDetails();
-      return ok(withDetail(one, Dt));
+      var out = withDetail(one, Dt);
+      if (one.g) {
+        var V = await ensureVariants();
+        var grp = V[one.g];
+        if (grp && grp.n > 1) {
+          out.group = { title: grp.t, total: grp.n };
+          out.variants = grp.v.map(function (v, i) {
+            var dd = Dt[v.id] || Dt[String(v.id)];
+            var vimg = v.img || null;
+            if (vimg && vimg.indexOf("http") !== 0) vimg = "static/images/recipes/" + vimg;
+            return {
+              index: i + 1,
+              id: v.id,
+              title: v.title,
+              image_url: vimg,
+              has_detail: !!dd,
+              ingredients: dd ? dd.ingredients : [],
+              steps: dd ? dd.steps : [],
+              description: dd ? dd.description : null,
+              source_url: "https://www.xiangha.cn/caipu/" + v.id + ".html",
+            };
+          });
+        }
+      }
+      return ok(out);
     }
 
     // ---- 以下均需存储令牌 ----

@@ -64,13 +64,19 @@
     const statusBox = document.getElementById("status");
 
     function fill() {
-      const c = window.GHStore.get();
-      document.getElementById("owner").value = (c && c.owner) || "liziwei626";
-      document.getElementById("repo").value = (c && c.repo) || "diancan";
+      const c = window.GHStore ? window.GHStore.get() : null;
+      // 从当前站点地址自动识别 owner/repo（xxx.github.io/<repo>/）
+      let autoOwner = "", autoRepo = "";
+      const host = location.hostname || "";
+      if (host.endsWith(".github.io")) autoOwner = host.split(".")[0];
+      const seg = (location.pathname || "/").split("/").filter(Boolean);
+      if (seg.length) autoRepo = seg[0];
+      document.getElementById("owner").value = (c && c.owner) || autoOwner || "liziwei626";
+      document.getElementById("repo").value = (c && c.repo) || autoRepo || "diancan";
       document.getElementById("branch").value = (c && c.branch) || "main";
       if (c && c.token) document.getElementById("token").value = c.token;
       document.getElementById("repoHint").textContent =
-        ((c && c.owner) || "liziwei626") + "/" + ((c && c.repo) || "diancan");
+        document.getElementById("owner").value + "/" + document.getElementById("repo").value;
     }
 
     async function refreshStatus() {
@@ -85,24 +91,21 @@
     function setMsg(t, cls) { msg.className = "form-msg " + (cls || ""); msg.textContent = t; }
 
     async function testToken(token, owner, repo, branch) {
-      const r = await fetch(
-        `https://api.github.com/repos/${owner}/${repo}/contents/data?ref=${branch}`,
-        { headers: { Authorization: "Bearer " + token, Accept: "application/vnd.github+json" } }
-      );
-      if (r.status === 401) throw new Error("令牌无效或已过期（401）");
-      if (r.status === 404) {
-        // data 目录可能不存在，再看仓库本身
-        const r2 = await fetch(`https://api.github.com/repos/${owner}/${repo}`, {
-          headers: { Authorization: "Bearer " + token, Accept: "application/vnd.github+json" },
-        });
-        if (!r2.ok) throw new Error("无法访问仓库（" + r2.status + "），请检查 owner/repo 与令牌仓库范围");
-        return true;
-      }
-      if (!r.ok) throw new Error("验证失败（" + r.status + "）");
+      const hdr = { Authorization: "Bearer " + token, Accept: "application/vnd.github+json" };
+      const r = await fetch(`https://api.github.com/repos/${owner}/${repo}`, { headers: hdr });
+      if (r.status === 401) throw new Error("令牌无效或已过期（401），请重新生成");
+      if (r.status === 404) throw new Error("仓库不存在或令牌未包含该仓库（404），请检查 owner/repo 与仓库范围");
+      if (!r.ok) throw new Error("无法访问仓库（" + r.status + "）");
+      // 校验写权限：读取 contents 目录（有写权限才可 PUT）
+      const r2 = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/data?ref=${encodeURIComponent(branch)}`, { headers: hdr });
+      if (r2.status === 401) throw new Error("令牌无效（401）");
+      if (r2.status === 404) throw new Error("分支 " + branch + " 不存在，或令牌未包含 Contents 权限（404）");
+      if (!r2.ok) throw new Error("读取目录失败（" + r2.status + "）");
       return true;
     }
 
     document.getElementById("btnTest").onclick = async () => {
+      if (!window.GHStore) { setMsg("❌ 页面脚本未加载，请 Ctrl+F5 强制刷新后再试", "error"); return; }
       const token = document.getElementById("token").value.trim();
       const owner = document.getElementById("owner").value.trim();
       const repo = document.getElementById("repo").value.trim();
@@ -116,6 +119,7 @@
     };
 
     document.getElementById("btnSave").onclick = async () => {
+      if (!window.GHStore) { setMsg("❌ 页面脚本未加载，请 Ctrl+F5 强制刷新后再试", "error"); return; }
       const token = document.getElementById("token").value.trim();
       const owner = document.getElementById("owner").value.trim();
       const repo = document.getElementById("repo").value.trim();

@@ -17,6 +17,25 @@
     const id = getQuery("id");
     const wrap = document.getElementById("wrap");
 
+    function variantHtml(v) {
+      if (!v) return "";
+      if (!v.has_detail) {
+        return `<div class="panel" style="background:#fffaf3;border:1px dashed var(--primary)">
+          <b>${escapeHtml(v.title)}</b>
+          <p style="color:#8a8378;margin:6px 0 12px">这一种做法尚未补全，点按钮按需抓取。</p>
+          <button class="btn" onclick="enqueue(${v.id})">抓取完整做法</button></div>`;
+      }
+      const ing = (v.ingredients || []).map(x => `<li>${escapeHtml(x)}</li>`).join("");
+      const st = (v.steps || []).map(x => `<li>${escapeHtml(x)}</li>`).join("");
+      return `<div style="display:flex;gap:12px;align-items:center;margin-bottom:10px">
+          ${v.image_url ? `<img src="${escapeHtml(v.image_url)}" alt="" style="width:120px;height:90px;object-fit:cover;border-radius:8px">` : ""}
+          <div><b>${escapeHtml(v.title)}</b>
+          <div style="color:#8a8378;font-size:13px">
+            <a href="${escapeHtml(v.source_url)}" target="_blank" rel="noopener">原文链接</a></div></div></div>
+        <h2>食材</h2><ul class="ingredients">${ing}</ul>
+        <h2>做法步骤</h2><ol class="steps">${st}</ol>`;
+    }
+
     async function load() {
       if (!id) { wrap.innerHTML = '<div class="empty">缺少菜谱 ID</div>'; return; }
       try {
@@ -24,13 +43,24 @@
         const ings = (r.ingredients || []).map(i => `<li>${escapeHtml(i)}</li>`).join("") || "<li>（暂无）</li>";
         const steps = (r.steps || []).map(s => `<li>${escapeHtml(s)}</li>`).join("") || "<li>（暂无）</li>";
         const pending = !r.has_detail;
-        const body = pending
-          ? `<div class="panel" style="background:#fffaf3;border:1px dashed var(--primary)">
+        const variants = r.variants || [];
+        let body;
+        if (variants.length > 1) {
+          body = `
+            <h2>共 ${variants.length} 种做法</h2>
+            <div class="filter-tabs" id="vtabs">
+              ${variants.map((v, i) => `<button data-i="${i}" class="${i === 0 ? "active" : ""}">做法${i + 1}</button>`).join("")}
+            </div>
+            <div id="vbody" style="margin-top:14px">${variantHtml(variants[0])}</div>`;
+        } else if (pending) {
+          body = `<div class="panel" style="background:#fffaf3;border:1px dashed var(--primary)">
                <b>索引条目</b><p style="color:#8a8378;margin:6px 0 12px">
                该菜谱目前只存了标题与封面。点下方按钮请求补全，GitHub Actions 会在 15 分钟内抓取完整食材与步骤并写回仓库。</p>
                <button class="btn" onclick="enqueue(${r.id})">抓取完整做法</button>
-             </div>`
-          : `<h2>食材</h2><ul class="ingredients">${ings}</ul><h2>做法步骤</h2><ol class="steps">${steps}</ol>`;
+             </div>`;
+        } else {
+          body = `<h2>食材</h2><ul class="ingredients">${ings}</ul><h2>做法步骤</h2><ol class="steps">${steps}</ol>`;
+        }
         wrap.innerHTML = `
           <div class="detail">
             ${r.image_url ? `<img class="cover" src="${escapeHtml(r.image_url)}" alt="${escapeHtml(r.title)}">` : ""}
@@ -45,6 +75,18 @@
             </div>
             ${body}
           </div>`;
+        if (variants.length > 1) {
+          const tabs = document.getElementById("vtabs");
+          if (tabs) {
+            tabs.querySelectorAll("button").forEach(btn => {
+              btn.onclick = () => {
+                tabs.querySelectorAll("button").forEach(x => x.classList.remove("active"));
+                btn.classList.add("active");
+                document.getElementById("vbody").innerHTML = variantHtml(variants[Number(btn.dataset.i)]);
+              };
+            });
+          }
+        }
       } catch (e) {
         wrap.innerHTML = `<div class="empty">加载失败：${escapeHtml(e.message)}</div>`;
       }

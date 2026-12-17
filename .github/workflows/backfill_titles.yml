@@ -1,0 +1,62 @@
+name: Backfill Titles
+
+on:
+  schedule:
+    # 每 4 小时补一批标题/封面/分类（低并发，避开风控）
+    - cron: "0 */4 * * *"
+  workflow_dispatch:
+    inputs:
+      pages:
+        description: "本次处理页数（每页 24 条）"
+        required: false
+        default: "1500"
+      workers:
+        description: "并发数（建议 4）"
+        required: false
+        default: "4"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backfill-titles
+  cancel-in-progress: false
+
+jobs:
+  fill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests beautifulsoup4 lxml
+
+      - name: Backfill titles
+        run: |
+          set +e
+          python scripts/fill_titles.py \
+            --pages "${{ github.event.inputs.pages || '1500' }}" \
+            --workers "${{ github.event.inputs.workers || '4' }}"
+          echo "exit=$?"
+
+      - name: Commit titles
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/titles.json data/index/backfill_state.json
+          if git diff --cached --quiet; then
+            echo "没有新增标题"
+          else
+            git commit -m "chore(index): 补标题/封面 $(date -u +%m-%dT%H:%M)"
+            git fetch origin main || true
+            git merge -X ours origin/main -m "merge: 同步远端" || true
+            git push || echo "推送失败，下次继续"
+          fi

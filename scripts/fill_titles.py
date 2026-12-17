@@ -32,6 +32,8 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger("titles")
 
 INDEX = os.path.join(ROOT, "data", "index.json")
+TITLES = os.path.join(ROOT, "data", "titles.json")
+STATE = os.path.join(ROOT, "data", "index", "backfill_state.json")
 BASE = "https://www.xiangha.cn"
 
 
@@ -62,13 +64,29 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--pages", type=int, default=8000)
     ap.add_argument("--workers", type=int, default=12)
-    ap.add_argument("--start", type=int, default=1)
+    ap.add_argument("--start", type=int, default=0, help="起始页（0 = 读取 backfill_state.json）")
     args = ap.parse_args()
 
     items = json.load(open(INDEX, encoding="utf-8"))
     by_id = {x["id"]: x for x in items}
-    todo = {k for k, v in by_id.items() if not v.get("title") or v["title"].startswith("菜谱 #")}
-    log.info("索引 %d 条，待补标题 %d 条", len(items), len(todo))
+    titles = {}
+    if os.path.exists(TITLES):
+        try:
+            titles = json.load(open(TITLES, encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            titles = {}
+    state = {}
+    if os.path.exists(STATE):
+        try:
+            state = json.load(open(STATE, encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            state = {}
+    start = args.start or int(state.get("next_page") or 1)
+    todo = {
+        k for k, v in by_id.items()
+        if (not v.get("title") or v["title"].startswith("菜谱 #")) and str(k) not in titles
+    }
+    log.info("索引 %d 条，待补标题 %d 条，从第 %d 页开始", len(items), len(todo), start)
 
     local = threading.local()
 
@@ -81,36 +99,39 @@ def main() -> int:
         html = sess().get(f"{BASE}/caipu/new/{page}/", "xiangha", tries=1, timeout=10)
         return page, html
 
-    def persist():
-        json.dump(items, open(INDEX, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+    def persist(next_page: int):
+        json.dump(titles, open(TITLES, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+        os.makedirs(os.path.dirname(STATE), exist_ok=True)
+        json.dump(
+            {"next_page": next_page, "updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())},
+            open(STATE, "w", encoding="utf-8"),
+        )
 
     done_pages = 0
     filled = 0
-    pages = range(args.start, args.start + args.pages)
+    pages = range(start, start + args.pages)
     with ThreadPoolExecutor(max_workers=args.workers) as ex:
         for page, html in ex.map(fetch, pages):
             done_pages += 1
             if html:
                 for it in extract(html):
-                    cur = by_id.get(it["id"])
-                    if cur is None or cur["id"] not in todo:
+                    if it["id"] not in todo:
                         continue
-                    cur["title"] = it["title"]
-                    if it.get("img") and not cur.get("img"):
-                        cur["img"] = it["img"]
-                    if not cur.get("category") or cur["category"] == "其他":
-                        cur["category"] = guess_category(it["title"], [])
-                    todo.discard(cur["id"])
+                    titles[str(it["id"])] = {
+                        "t": it["title"],
+                        "m": it["img"],
+                        "c": guess_category(it["title"], []),
+                    }
+                    todo.discard(it["id"])
                     filled += 1
-            if done_pages % 400 == 0:
-                persist()
-                log.info("进度 %d 页，已补 %d 条，剩余 %d", done_pages, filled, len(todo))
+            if done_pages % 200 == 0:
+                persist(start + done_pages)
+                log.info("进度 %d 页（下一页 %d），已补 %d 条，剩余 %d",
+                         done_pages, start + done_pages, filled, len(todo))
 
-    persist()
-    from collections import Counter
-    dist = Counter(x.get("category") or "其他" for x in items)
-    log.info("完成：处理 %d 页，补全 %d 条，剩余未补 %d 条", done_pages, filled, len(todo))
-    log.info("分类分布 Top: %s", dist.most_common(6))
+    persist(start + done_pages)
+    log.info("完成：处理 %d 页，补全 %d 条，剩余 %d；下次从第 %d 页继续",
+             done_pages, filled, len(todo), start + done_pages)
     return 0
 
 

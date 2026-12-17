@@ -12,8 +12,10 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 
@@ -78,6 +80,44 @@ def rewrite_text(text: str, name: str) -> str:
     return text
 
 
+def norm_title(title: str) -> str:
+    """把“同名不同做法”的菜名归一化，用于合并。"""
+    t = re.sub(r"[（(【\[].*?[)）】\]]", "", title or "")
+    t = re.sub(r"[\s·\-—_~～!！?？,，.。:：]+", "", t)
+    for suf in ("的做法", "做法", "的家常做法", "家常版", "正宗", "图解", "视频", "教程"):
+        t = t.replace(suf, "")
+    return t.strip().lower()
+
+
+def build_groups(items: list[dict]) -> tuple[dict, dict]:
+    """按归一化菜名分组，返回 (gid -> 组成信息, gid -> 成员列表)。"""
+    buckets: dict[str, list[dict]] = {}
+    for it in items:
+        title = it.get("title") or ""
+        if not title or title.startswith("菜谱 #"):
+            continue
+        key = norm_title(title)
+        if len(key) < 2:
+            continue
+        gid = hashlib.sha1(key.encode("utf-8")).hexdigest()[:10]
+        it["g"] = gid
+        buckets.setdefault(gid, []).append(it)
+
+    groups: dict[str, dict] = {}
+    for gid, members in buckets.items():
+        groups[gid] = {
+            "t": members[0]["title"],
+            "n": len(members),
+            "v": [
+                {"id": m["id"], "title": m["title"], "img": m.get("img"), "d": m.get("d", 0)}
+                for m in members
+            ],
+        }
+        for m in members:
+            m["n"] = len(members)
+    return groups, buckets
+
+
 def load_data() -> tuple[list[dict], dict]:
     """读取轻量索引 data/index.json + 详情表 data/details.json（兼容旧 recipes.json）。"""
     index_path = os.path.join(DATA, "index.json")
@@ -95,6 +135,27 @@ def load_data() -> tuple[list[dict], dict]:
                 details = {}
         if isinstance(items, list) and items:
             print(f"使用 index.json：{len(items)} 条（详情 {len(details)} 条）")
+            # 合并后台补全的标题/封面/分类
+            titles_path = os.path.join(DATA, "titles.json")
+            if os.path.exists(titles_path):
+                try:
+                    tt = json.load(open(titles_path, encoding="utf-8"))
+                except Exception:  # noqa: BLE001
+                    tt = {}
+                merged = 0
+                for it in items:
+                    t = tt.get(str(it["id"]))
+                    if not t:
+                        continue
+                    if not it.get("title") or str(it.get("title")).startswith("菜谱 #"):
+                        it["title"] = t.get("t") or it.get("title")
+                        merged += 1
+                    if not it.get("img") and t.get("m"):
+                        it["img"] = t["m"]
+                    if (not it.get("category") or it.get("category") == "其他") and t.get("c"):
+                        it["category"] = t["c"]
+                if merged:
+                    print(f"合并 titles.json：补标题 {merged} 条")
             return items, details
 
     if os.path.exists(RECIPES_JSON):
@@ -204,6 +265,10 @@ def main() -> int:
     items.sort(key=lambda x: (0 if _titled(x) else 1, x["id"]))
     titled_count = sum(1 for x in items if _titled(x))
 
+    # 同名菜合并：同名不同做法归为一组，详情页展示“做法1/做法2/…”
+    groups, _buckets = build_groups(items)
+    variants = {gid: g for gid, g in groups.items() if g["n"] > 1}
+
     # 索引分片：首片先加载，其余按需（避免一次性下载几十 MB）
     shard_dir = os.path.join(out, "data", "index")
     os.makedirs(shard_dir, exist_ok=True)
@@ -228,6 +293,7 @@ def main() -> int:
     manifest = {
         "total": len(items),
         "titled_count": titled_count,
+        "group_count": len(groups),
         "detail_count": len(details),
         "shard_size": SHARD_SIZE,
         "shards": shards,
@@ -237,6 +303,8 @@ def main() -> int:
         json.dump(manifest, f, ensure_ascii=False, separators=(",", ":"))
     with open(os.path.join(out, "data", "details.json"), "w", encoding="utf-8") as f:
         json.dump(details, f, ensure_ascii=False, separators=(",", ":"))
+    with open(os.path.join(out, "data", "variants.json"), "w", encoding="utf-8") as f:
+        json.dump(variants, f, ensure_ascii=False, separators=(",", ":"))
 
     src_img = os.path.join(STATIC, "images", "recipes")
     dst_img = os.path.join(out, "static", "images", "recipes")
