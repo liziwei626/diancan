@@ -169,6 +169,9 @@ def main() -> int:
             it["image_url"] = u.lstrip("/")
     with open(os.path.join(out, "data", "recipes.json"), "w", encoding="utf-8") as f:
         json.dump(items, f, ensure_ascii=False, indent=2)
+    # 同时提供 index.json（前端优先读取该文件）
+    with open(os.path.join(out, "data", "index.json"), "w", encoding="utf-8") as f:
+        json.dump(items, f, ensure_ascii=False, indent=2)
 
     src_img = os.path.join(STATIC, "images", "recipes")
     dst_img = os.path.join(out, "static", "images", "recipes")
