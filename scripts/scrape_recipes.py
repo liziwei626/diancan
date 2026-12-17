@@ -267,7 +267,7 @@ def collect_links(sess: Session, source: str, pages: int) -> list[str]:
             for tpl in cfg["list_urls"]:
                 urls.append(tpl.format(page=p))
     for url in urls:
-        html = sess.get(url, source)
+        html = sess.get(url, source, tries=1)
         if not html:
             continue
         soup = BeautifulSoup(html, "lxml")

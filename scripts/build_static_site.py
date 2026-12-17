@@ -152,6 +152,11 @@ def main() -> int:
         f.write(app_js)
 
     items = load_recipes()
+    # Pages 部署在 /<repo>/ 子路径下，绝对路径会 404，统一改成相对路径
+    for it in items:
+        u = it.get("image_url")
+        if isinstance(u, str) and u.startswith("/"):
+            it["image_url"] = u.lstrip("/")
     with open(os.path.join(out, "data", "recipes.json"), "w", encoding="utf-8") as f:
         json.dump(items, f, ensure_ascii=False, indent=2)
 

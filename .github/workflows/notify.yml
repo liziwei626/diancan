@@ -53,5 +53,6 @@ jobs:
             echo "没有订单状态变化"
           else
             git commit -m "chore(order): 标记已通知订单"
-            git push
+            git pull --rebase origin main || true
+            git push || echo "推送失败（可能有并发提交）"
           fi

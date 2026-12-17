@@ -85,5 +85,6 @@ jobs:
             echo "没有新增菜谱或图片"
           else
             git commit -m "chore(data): 采集菜谱 $(date -u +%Y-%m-%d)"
-            git push
+            git pull --rebase origin main || true
+            git push || echo "推送失败（可能有并发提交），本次数据已生成"
           fi
