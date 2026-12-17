@@ -284,12 +284,15 @@ def collect_links(sess: Session, source: str, pages: int) -> list[str]:
     return found
 
 
-def scrape_source(sess: Session, source: str, pages: int, limit: int) -> list[dict]:
+def scrape_source(sess: Session, source: str, pages: int, limit: int, known: set[str] | None = None) -> list[dict]:
     links = collect_links(sess, source, pages)
+    known = known or set()
     out = []
     for i, link in enumerate(links, 1):
         if len(out) >= limit:
             break
+        if link in known:
+            continue  # 已入库，跳过，保证每次都能推进到新菜谱
         html = sess.get(link, source, referer=SOURCES[source]["host"] + "/")
         if not html:
             continue
@@ -360,13 +363,14 @@ def main() -> int:
 
     targets = list(SOURCES) if args.source == "all" else [args.source]
     sess = Session()
+    known = {x.get("source_url") for x in existing if x.get("source_url")}
     all_new: list[dict] = []
     for src in targets:
         if src not in SOURCES:
             log.error("未知来源: %s", src)
             continue
         try:
-            got = scrape_source(sess, src, args.pages, args.limit)
+            got = scrape_source(sess, src, args.pages, args.limit, known)
             log.info("[%s] 本次成功 %d 条", src, len(got))
             all_new.extend(got)
         except Exception as exc:  # noqa: BLE001
