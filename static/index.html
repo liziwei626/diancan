@@ -55,14 +55,18 @@
         box.innerHTML = "";
         const all = document.createElement("button");
         all.className = "chip active";
-        all.textContent = "全部 " + d.total;
+        const browseTotal = (typeof d.titled_count === "number" ? d.titled_count : d.total);
+        all.textContent = "全部 " + browseTotal;
         all.onclick = () => selectCat("", all);
         box.appendChild(all);
         const missing = document.createElement("button");
         missing.className = "chip";
         missing.textContent = "待补全 " + (d.total - (d.detail_count || 0));
         missing.onclick = () => {
-          activeCat = ""; detailFilter = "missing"; setActive(missing); load(true);
+          activeCat = "";
+          detailFilter = "missing";
+          setActive(missing);
+          load(true);
         };
         box.appendChild(missing);
         d.items.forEach(c => {

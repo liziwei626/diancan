@@ -192,6 +192,14 @@ def main() -> int:
         it.pop("image_url", None)
         it["d"] = 1 if (str(it["id"]) in details) else 0
 
+    def _titled(x: dict) -> bool:
+        t = x.get("title") or ""
+        return bool(t) and not t.startswith("菜谱 #")
+
+    # 有标题的排前面：首屏分片即是有内容的菜谱，浏览体验优先
+    items.sort(key=lambda x: (0 if _titled(x) else 1, x["id"]))
+    titled_count = sum(1 for x in items if _titled(x))
+
     # 索引分片：首片先加载，其余按需（避免一次性下载几十 MB）
     shard_dir = os.path.join(out, "data", "index")
     os.makedirs(shard_dir, exist_ok=True)
@@ -215,6 +223,7 @@ def main() -> int:
         cat_counter[c] = cat_counter.get(c, 0) + 1
     manifest = {
         "total": len(items),
+        "titled_count": titled_count,
         "detail_count": len(details),
         "shard_size": SHARD_SIZE,
         "shards": shards,

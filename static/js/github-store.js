@@ -337,6 +337,7 @@
       if (q || cat || detail) await ensureAll();
       else await ensureCount(page * size);
       var list = R.filter(function (r) {
+        if (!q && !cat && !detail && (!r.title || r.title.indexOf("菜谱 #") === 0)) return false;
         if (src && r.source !== src) return false;
         if (cat && (r.category || "其他") !== cat) return false;
         if (detail === "missing" && r.has_detail) return false;
@@ -344,7 +345,9 @@
         if (q && (r.title || "").toLowerCase().indexOf(q) < 0) return false;
         return true;
       });
-      var totalCount = MANIFEST ? (q || cat || detail ? list.length : MANIFEST.total) : list.length;
+      var totalCount = MANIFEST
+        ? (q || cat || detail ? list.length : (MANIFEST.titled_count || MANIFEST.total))
+        : list.length;
       var s = (page - 1) * size;
       var items = list.slice(s, s + size).map(function (x) {
         return {

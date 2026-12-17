@@ -103,7 +103,7 @@ class Session:
         key = {"xiachufang": "XCF_COOKIE", "douguo": "DOUGUO_COOKIE", "xiangha": "XIANGHA_COOKIE"}.get(source)
         return os.getenv(key) if key else None
 
-    def get(self, url: str, source: str, referer: str | None = None, tries: int = 3):
+    def get(self, url: str, source: str, referer: str | None = None, tries: int = 3, timeout: int = 25):
         headers = {"User-Agent": random.choice(UA_POOL)}
         if referer:
             headers["Referer"] = referer
@@ -113,7 +113,7 @@ class Session:
         delay = 1.0
         for attempt in range(1, tries + 1):
             try:
-                r = self.s.get(url, headers=headers, timeout=25)
+                r = self.s.get(url, headers=headers, timeout=timeout)
                 if r.status_code == 200:
                     if "image" in r.headers.get("Content-Type", ""):
                         return r.content
