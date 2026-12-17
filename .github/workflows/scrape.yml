@@ -13,11 +13,15 @@ on:
       pages:
         description: "每站列表页数"
         required: false
-        default: "3"
+        default: "2"
       limit:
         description: "每站最多入库条数"
         required: false
-        default: "40"
+        default: "900"
+      new_pages:
+        description: "香哈最新菜谱翻页数（持续扩充）"
+        required: false
+        default: "120"
   push:
     branches: [main]
     paths:
@@ -58,8 +62,9 @@ jobs:
           set +e
           python scripts/scrape_recipes.py \
             --source "${{ github.event.inputs.source || 'all' }}" \
-            --pages "${{ github.event.inputs.pages || '3' }}" \
-            --limit "${{ github.event.inputs.limit || '40' }}"
+            --pages "${{ github.event.inputs.pages || '2' }}" \
+            --new-pages "${{ github.event.inputs.new_pages || '120' }}" \
+            --limit "${{ github.event.inputs.limit || '900' }}"
           code=$?
           echo "scrape_exit=$code" >> "$GITHUB_OUTPUT"
           echo "爬虫退出码: $code"
