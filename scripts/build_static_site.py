@@ -191,6 +191,10 @@ def main() -> int:
         it["img"] = img
         it.pop("image_url", None)
         it["d"] = 1 if (str(it["id"]) in details) else 0
+        # 香哈条目可反推来源与链接，去掉冗余字段以压缩体积
+        if it.get("source") == "xiangha" and (it.get("source_url") or "").endswith(f"/caipu/{it['id']}.html"):
+            it.pop("source", None)
+            it.pop("source_url", None)
 
     def _titled(x: dict) -> bool:
         t = x.get("title") or ""
@@ -203,7 +207,7 @@ def main() -> int:
     # 索引分片：首片先加载，其余按需（避免一次性下载几十 MB）
     shard_dir = os.path.join(out, "data", "index")
     os.makedirs(shard_dir, exist_ok=True)
-    SHARD_SIZE = 10000
+    SHARD_SIZE = 5000
     shards = []
     for i in range(0, len(items), SHARD_SIZE):
         chunk = items[i:i + SHARD_SIZE]
