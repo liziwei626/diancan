@@ -14,8 +14,8 @@ jobs:
           RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
         run: |
           if [ -z "$RENDER_DEPLOY_HOOK" ]; then
-            echo "::error::未配置 secrets.RENDER_DEPLOY_HOOK"
-            exit 1
+            echo "::notice::未配置 secrets.RENDER_DEPLOY_HOOK，跳过 Render 部署（不影响其它流程）"
+            exit 0
           fi
           echo "触发 Render 部署…"
           curl -fsSL -X POST "$RENDER_DEPLOY_HOOK"

@@ -6,7 +6,7 @@ import os
 
 
 def _bool(value: str | None, default: bool = False) -> bool:
-    if value is None:
+    if value is None or value.strip() == "":
         return default
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
@@ -21,10 +21,11 @@ class Settings:
     # ----- 数据库 -----
     # 优先 Neon Postgres：DATABASE_URL=postgresql://user:pass@host/db?sslmode=require
     # 本地/回退：sqlite:///./recipe_hub.db
-    DATABASE_URL: str = os.getenv("DATABASE_URL", "sqlite:///./recipe_hub.db")
+    # 空字符串（如 Actions 中未配置的 secret）按未设置处理，回退到 SQLite
+    DATABASE_URL: str = os.getenv("DATABASE_URL") or "sqlite:///./recipe_hub.db"
 
     # ----- 认证 -----
-    SECRET_KEY: str = os.getenv("SECRET_KEY", "dev-insecure-secret-change-me")
+    SECRET_KEY: str = os.getenv("SECRET_KEY") or "dev-insecure-secret-change-me"
     JWT_ALGORITHM: str = os.getenv("JWT_ALGORITHM", "HS256")
     ACCESS_TOKEN_EXPIRE_MINUTES: int = int(
         os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", str(60 * 24 * 7))
@@ -35,9 +36,9 @@ class Settings:
     COOKIE_SAMESITE: str = os.getenv("COOKIE_SAMESITE", "lax")
 
     # ----- 管理员种子 -----
-    ADMIN_USERNAME: str | None = os.getenv("ADMIN_USERNAME")
-    ADMIN_EMAIL: str | None = os.getenv("ADMIN_EMAIL")
-    ADMIN_PASSWORD: str | None = os.getenv("ADMIN_PASSWORD")
+    ADMIN_USERNAME: str | None = os.getenv("ADMIN_USERNAME") or None
+    ADMIN_EMAIL: str | None = os.getenv("ADMIN_EMAIL") or None
+    ADMIN_PASSWORD: str | None = os.getenv("ADMIN_PASSWORD") or None
 
     # ----- 资源路径 -----
     BASE_DIR: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -47,19 +48,19 @@ class Settings:
 
     # ----- 管理员订单通知 -----
     # 'qq' | 'wecom' | 'none'
-    NOTIFY_CHANNEL: str = os.getenv("NOTIFY_CHANNEL", "none")
+    NOTIFY_CHANNEL: str = os.getenv("NOTIFY_CHANNEL") or "none"
 
     # QQ 官方机器人（q.qq.com）
-    QQ_BOT_APPID: str | None = os.getenv("QQ_BOT_APPID")
-    QQ_BOT_SECRET: str | None = os.getenv("QQ_BOT_SECRET")
-    QQ_GROUP_ID: str | None = os.getenv("QQ_GROUP_ID")
+    QQ_BOT_APPID: str | None = os.getenv("QQ_BOT_APPID") or None
+    QQ_BOT_SECRET: str | None = os.getenv("QQ_BOT_SECRET") or None
+    QQ_GROUP_ID: str | None = os.getenv("QQ_GROUP_ID") or None
     QQ_API_BASE: str = os.getenv("QQ_API_BASE", "https://bots.qq.com")
 
     # 企业微信自建应用
-    WECOM_CORP_ID: str | None = os.getenv("WECOM_CORP_ID")
-    WECOM_AGENT_ID: str | None = os.getenv("WECOM_AGENT_ID")
-    WECOM_SECRET: str | None = os.getenv("WECOM_SECRET")
-    WECOM_TO_USER: str = os.getenv("WECOM_TO_USER", "@all")
+    WECOM_CORP_ID: str | None = os.getenv("WECOM_CORP_ID") or None
+    WECOM_AGENT_ID: str | None = os.getenv("WECOM_AGENT_ID") or None
+    WECOM_SECRET: str | None = os.getenv("WECOM_SECRET") or None
+    WECOM_TO_USER: str = os.getenv("WECOM_TO_USER") or "@all"
     WECOM_API_BASE: str = os.getenv("WECOM_API_BASE", "https://qyapi.weixin.qq.com")
 
     def database_url_normalized(self) -> str:
