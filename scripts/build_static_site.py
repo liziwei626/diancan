@@ -79,13 +79,18 @@ def rewrite_text(text: str, name: str) -> str:
 
 
 def load_recipes() -> list[dict]:
-    """优先使用爬虫产出的 data/recipes.json；否则由种子生成一份。"""
-    if os.path.exists(RECIPES_JSON):
-        with open(RECIPES_JSON, "r", encoding="utf-8") as f:
-            data = json.load(f)
+    """优先使用“索引+按需详情”的 data/index.json；否则用全量 data/recipes.json。"""
+    index_path = os.path.join(DATA, "index.json")
+    for path in (index_path, RECIPES_JSON):
+        if not os.path.exists(path):
+            continue
+        try:
+            data = json.load(open(path, encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            continue
         if isinstance(data, list) and data:
-            n_img = sum(1 for x in data if x.get("image_url"))
-            print(f"使用爬虫数据 data/recipes.json：{len(data)} 条（含图片 {n_img} 条）")
+            n_full = sum(1 for x in data if x.get("has_detail") or (x.get("ingredients") and x.get("steps")))
+            print(f"使用 {os.path.basename(path)}：{len(data)} 条（含完整做法 {n_full} 条）")
             return data
 
     print("未找到 data/recipes.json，回退到 seed_recipes.json")

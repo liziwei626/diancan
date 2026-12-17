@@ -166,12 +166,19 @@
   var RECIPES = null;
   async function recipes() {
     if (RECIPES) return RECIPES;
-    var r = await realFetch("data/recipes.json", { cache: "no-cache" });
+    // 优先读取“索引 + 按需详情”合并后的数据；否则回退到全量菜谱文件
+    var r = await realFetch("data/index.json", { cache: "no-cache" });
+    if (!r.ok) r = await realFetch("data/recipes.json", { cache: "no-cache" });
     var data = await r.json();
-    // 兼容构建后的相对图片路径
     RECIPES = data.map(function (x) {
       if (x.image_url && x.image_url.charAt(0) === "/") {
         x.image_url = x.image_url.replace(/^\//, "");
+      }
+      if (x.image_url && x.image_url.indexOf("http") === 0) {
+        // 索引阶段的远端封面，直接使用 CDN 地址
+      }
+      if (typeof x.has_detail === "undefined") {
+        x.has_detail = !!(x.ingredients && x.ingredients.length && x.steps && x.steps.length);
       }
       return x;
     });
@@ -461,6 +468,22 @@
         await writeFile(op, of.data, "chore(order): #" + m[1] + " -> " + body.status);
         return ok(of.data);
       }
+    }
+
+    // ---- 按需补全队列（写入 data/queue/<id>.json，由 enrich.yml 处理） ----
+    if (path === "/api/queue" && method === "POST") {
+      if (!ready()) return needsToken();
+      var qid = Number(body.id);
+      if (!qid) return result(400, "缺少菜谱ID");
+      var qitem = findRecipe(R, qid);
+      if (!qitem) return result(404, "菜谱不存在");
+      if (qitem.has_detail) return ok({ queued: false, has_detail: true });
+      await writeFile(
+        "data/queue/" + qid + ".json",
+        { id: qid, title: qitem.title, source_url: qitem.source_url, requested_by: (session() || {}).username || "guest", created_at: nowISO() },
+        "feat(queue): 请求补全 #" + qid
+      );
+      return ok({ queued: true, has_detail: false });
     }
 
     // ---- 自由搭配（套餐） ----

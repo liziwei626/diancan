@@ -23,11 +23,19 @@
         const r = await api(`/api/recipes/${id}`);
         const ings = (r.ingredients || []).map(i => `<li>${escapeHtml(i)}</li>`).join("") || "<li>（暂无）</li>";
         const steps = (r.steps || []).map(s => `<li>${escapeHtml(s)}</li>`).join("") || "<li>（暂无）</li>";
+        const pending = !r.has_detail;
+        const body = pending
+          ? `<div class="panel" style="background:#fffaf3;border:1px dashed var(--primary)">
+               <b>索引条目</b><p style="color:#8a8378;margin:6px 0 12px">
+               该菜谱目前只存了标题与封面。点下方按钮请求补全，GitHub Actions 会在 15 分钟内抓取完整食材与步骤并写回仓库。</p>
+               <button class="btn" onclick="enqueue(${r.id})">抓取完整做法</button>
+             </div>`
+          : `<h2>食材</h2><ul class="ingredients">${ings}</ul><h2>做法步骤</h2><ol class="steps">${steps}</ol>`;
         wrap.innerHTML = `
           <div class="detail">
             ${r.image_url ? `<img class="cover" src="${escapeHtml(r.image_url)}" alt="${escapeHtml(r.title)}">` : ""}
             <h1>${escapeHtml(r.title)}</h1>
-            <div class="meta">来源：${escapeHtml(sourceLabel(r.source))}
+            <div class="meta">来源：${escapeHtml(sourceLabel(r.source))} · 分类：${escapeHtml(r.category || "其他")}
               ${r.source_url ? ` · <a href="${escapeHtml(r.source_url)}" target="_blank" rel="noopener">原文链接</a>` : ""}
             </div>
             ${r.description ? `<p>${escapeHtml(r.description)}</p>` : ""}
@@ -35,13 +43,24 @@
               <button class="btn" onclick="addCart(${r.id})">加入购物车</button>
               <a class="btn ghost" href="/cart">去购物车</a>
             </div>
-            <h2>食材</h2>
-            <ul class="ingredients">${ings}</ul>
-            <h2>做法步骤</h2>
-            <ol class="steps">${steps}</ol>
+            ${body}
           </div>`;
       } catch (e) {
         wrap.innerHTML = `<div class="empty">加载失败：${escapeHtml(e.message)}</div>`;
+      }
+    }
+
+    async function enqueue(rid) {
+      try {
+        const r = await api("/api/queue", { method: "POST", body: { id: rid } });
+        if (r && r.has_detail) { toast("已补全，刷新查看", "ok"); setTimeout(() => location.reload(), 800); return; }
+        toast("已加入补全队列，约 15 分钟内完成", "ok");
+        setTimeout(() => location.reload(), 20000);
+      } catch (e) {
+        if (e.status === 401 || (e.message || "").indexOf("令牌") >= 0) {
+          toast("请先登录并在「存储设置」配置令牌", "err");
+          setTimeout(() => location.href = "/setup", 900);
+        } else toast(e.message, "err");
       }
     }
 

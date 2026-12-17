@@ -184,3 +184,24 @@ Pages 部署：`.github/workflows/pages.yml`，push `main` 自动构建发布。
 python scripts/scrape_recipes.py --source xiangha --pages 2 --new-pages 140 --limit 900
 python scripts/backfill_categories.py --pages 4
 ```
+
+## 十四、两阶段管道：按需索引 + 延迟详情
+
+**阶段一（轻量索引，高频）** `scripts/build_index.py`
+- 只抓分类页/最新页，提取 ID、标题、封面、分类、详情链接，不抓详情
+- 产出 `data/index.json`（每条几百字节；7k 条≈3MB）
+- 516 个列表页请求即可换来 7000+ 道菜的索引
+
+**阶段二（按需详情，低频）** `scripts/enrich.py`
+- 队列 `data/queue/<id>.json`（详情页点“抓取完整做法”自动写入）
+- 抓取详情 HTML → gzip 存 `data/raw/xiangha/<id>.html.gz`
+- 解析食材/步骤 → 回写 `data/index.json` 的 `has_detail`
+- `--reparse` 可**离线重解析**已有 HTML（页面改版只需重跑解析，不再发请求）
+
+**Workflow** `enrich.yml`：每 15 分钟 + 队列文件变更即触发，单次最多 60 条
+
+```bash
+python scripts/build_index.py --pages 8 --new-pages 300   # 扩索引（便宜）
+python scripts/enrich.py --limit 60                       # 处理队列
+python scripts/enrich.py --reparse                        # 离线重解析
+```

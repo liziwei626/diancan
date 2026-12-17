@@ -119,7 +119,7 @@
         ${imageOrPlaceholder(r.image_url, r.title, "thumb")}
         <div class="body">
           <h3><a href="/recipe?id=${r.id}">${escapeHtml(r.title)}</a></h3>
-          <div class="src">来源：${escapeHtml(sourceLabel(r.source))} · ${escapeHtml(r.category || "其他")}</div>
+          <div class="src">来源：${escapeHtml(sourceLabel(r.source))} · ${escapeHtml(r.category || "其他")}${r.has_detail === false ? ' · <span style="color:#e8590c">待补全</span>' : ""}</div>
           <div class="actions">
             <a class="btn sm" href="/recipe?id=${r.id}">查看</a>
           </div>
