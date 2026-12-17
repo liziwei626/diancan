@@ -10,21 +10,23 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: Probe sites
+      - name: Probe sites and reader proxies
         run: |
           UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36"
-          for u in \
-            "https://www.xiachufang.com/" \
-            "https://www.xiachufang.com/category/40076/" \
-            "https://www.douguo.com/" \
-            "https://www.douguo.com/caipu/" \
-            "https://www.xiangha.com/" \
-            "https://www.xiangha.com/caipu/"; do
-            code=$(curl -s -o /tmp/o.html -w "%{http_code}" -m 20 -A "$UA" -H "Accept-Language: zh-CN,zh;q=0.9" "$u")
-            echo "$code $(wc -c < /tmp/o.html) $u"
-          done
-          echo "--- image cdn ---"
-          curl -s -L -o /tmp/i.jpg -w "%{http_code} %{size_download} %{content_type}\n" -m 20 -A "$UA" "https://aka.doubaocdn.com/s/Oge5DPZDp1"
-          echo "--- xiachufang detail ---"
-          curl -s -o /tmp/d.html -w "%{http_code} %{size_download}\n" -m 20 -A "$UA" "https://www.xiachufang.com/recipe/107760890/"
-          head -c 200 /tmp/d.html
+          t() { code=$(curl -s -L -o /tmp/o -w "%{http_code}" -m 30 -A "$UA" "$1"); echo "$code $(wc -c < /tmp/o) $1"; }
+          echo "=== direct ==="
+          t "https://www.xiangha.cn/caipu/100108217.html"
+          t "https://www.xiangha.cn/caipu/"
+          echo "=== jina ==="
+          t "https://r.jina.ai/https://www.xiachufang.com/category/40076/"
+          t "https://r.jina.ai/https://www.douguo.com/cookbook/3359838.html"
+          echo "=== allorigins ==="
+          t "https://api.allorigins.win/raw?url=https%3A%2F%2Fwww.xiachufang.com%2Fcategory%2F40076%2F"
+          echo "=== codetabs ==="
+          t "https://api.codetabs.com/v1/proxy?quest=https://www.xiachufang.com/category/40076/"
+          echo "=== corsproxy ==="
+          t "https://corsproxy.io/?https://www.xiachufang.com/category/40076/"
+          echo "=== thingproxy ==="
+          t "https://thingproxy.freeboard.io/fetch/https://www.xiachufang.com/category/40076/"
+          echo "=== 试试 jina 返回内容 ==="
+          curl -s -L -m 30 -A "$UA" "https://r.jina.ai/https://www.douguo.com/cookbook/3359838.html" | head -c 400
