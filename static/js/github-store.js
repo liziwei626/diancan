@@ -178,6 +178,8 @@
     }
     x.img = img;
     x.image_url = img;
+    if (!x.source) x.source = "xiangha";
+    if (!x.source_url) x.source_url = "https://www.xiangha.cn/caipu/" + x.id + ".html";
     if (typeof x.has_detail === "undefined") {
       x.has_detail = x.d === 1 || !!(x.ingredients && x.ingredients.length);
     }
