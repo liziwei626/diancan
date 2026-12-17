@@ -1,175 +1,176 @@
 # 🍳 菜谱小站 Recipe Hub
 
-从 **下厨房 / 豆果美食 / 香哈** 采集文字菜谱与图片，建立本地菜谱库；提供带用户注册/登录、菜谱浏览、按食材反查、购物车/点餐/下单的 FastAPI Web 应用。**管理员账号接收并处理订单**，CI/CD 与定时任务由 GitHub Actions 驱动。
+从 **下厨房 / 豆果美食 / 香哈** 采集真实文字菜谱与图片，建成可检索的菜谱库；提供菜谱浏览、按食材反查、购物车、点餐下单、管理员接单。**纯前端站点部署在 GitHub Pages，用户与订单数据由 JS 通过 GitHub Contents API 直接写回仓库**，无需任何服务器。
 
-## 一、架构总览
+- 站点：`https://liziwei626.github.io/diancan/`
+- 数据后端：GitHub 仓库本身（`data/store/users/`、`data/store/orders/`）
+- 采集：GitHub Actions 定时运行爬虫，把菜谱与图片提交回仓库
 
-> GitHub-hosted runner 不能接收外部 HTTP 请求，也没有跨 job 持久存储。因此 FastAPI **不在 Actions 中运行**；Actions 只负责测试、部署触发、定时抓取、订单轮询通知。
+---
 
-| 组件 | 运行位置 | 驱动方式 |
+## 一、架构
+
+| 组件 | 位置 | 说明 |
 | :--- | :--- | :--- |
-| 代码仓库 | GitHub | — |
-| CI/CD（测试、部署） | GitHub Actions | push / schedule |
-| 定时抓取菜谱 | GitHub Actions | schedule |
-| **订单轮询与管理员通知** | GitHub Actions | schedule（每 10 分钟） |
-| Web 服务（FastAPI） | **GitHub Codespaces**（`*.app.github.dev` 免费域名）或 Render 免费版 | 端口转发 / Deploy Hook |
-| 数据库 | **Neon Postgres 免费版**（推荐）或 SQLite | — |
-
-技术栈：FastAPI + uvicorn · SQLAlchemy 2 · JWT(HttpOnly Cookie) + Argon2 · 原生 HTML/CSS/JS。
-
-## 二、目录结构
+| 前端 | GitHub Pages | 原生 HTML/CSS/JS，静态托管 |
+| 用户账号 / 订单 | **GitHub 仓库文件** | `static/js/github-store.js` 调 Contents API 读写 |
+| 菜谱数据 | `data/recipes.json` + `static/images/recipes/` | 爬虫产出，Actions 自动提交 |
+| 采集 / 通知 | GitHub Actions | 每日抓取 + 每 10 分钟订单通知 |
+| 可选后端 | Render / Codespaces | `app/` 下保留完整 FastAPI 实现 |
 
 ```
-app/            FastAPI 应用（main/config/database/models/security/deps/seed/manage）
-app/routers/    auth / recipes / cart / orders / admin
-app/services/   notifier（QQ 机器人 / 企业微信）
-scripts/        scrape_recipes.py · notify_new_orders.py
-static/         前端页面 + css/js + images/recipes/
-data/           seed_recipes.json
-tests/          端到端测试
-.devcontainer/  Codespaces 自动装依赖、起服务、转发 8000
-.github/workflows/  ci / deploy / scrape / notify
-render.yaml · requirements.txt · .env.example
+static/index.html …           页面（构建时改写为相对路径）
+static/js/github-store.js     GitHub 存储层（核心）
+static/js/app.js              UI 公共逻辑
+app/                          FastAPI 后端（可选，非 Pages 必需）
+scripts/scrape_recipes.py     三站爬虫（JSON-LD 优先）
+scripts/notify_new_orders.py  订单通知（QQ / 企业微信）
+scripts/build_static_site.py  Pages 构建
+scripts/make_user.py          生成用户（PBKDF2，与前端一致）
+data/recipes.json             菜谱库
+data/store/users/*.json       用户
+data/store/orders/*.json      订单
 ```
 
-## 三、用 GitHub 免费域名访问（Codespaces，`*.app.github.dev`）
+---
 
-仓库已内置 `.devcontainer`：创建 Codespace 后会自动 `pip install` 并启动 uvicorn，8000 端口公开转发，浏览器打开 `https://<codespace-name>-8000.app.github.dev` 即可访问。
+## 二、数据怎么存到 GitHub（核心机制）
 
-手动方式：
-1. 仓库页 → **Code → Codespaces → Create codespace on main**
-2. 等待容器初始化，底部端口面板出现 `8000`（Recipe Hub）
-3. 右键端口 → **Port Visibility → Public**，复制 `*.app.github.dev` 地址
+前端 `github-store.js` 拦截所有 `/api/*` 请求，用 **GitHub Contents API** 落到真实文件：
 
-默认演示账号（由 `.devcontainer/devcontainer.json` 注入，仅用于演示）：
-- 管理员：`admin / admin12345`
-- 普通用户：自行注册
+| 接口 | 落盘位置 | 说明 |
+| :--- | :--- | :--- |
+| `POST /api/auth/register` | `data/store/users/<用户名>.json` | 写入 `salt` + PBKDF2-SHA256 哈希（150000 次迭代） |
+| `POST /api/auth/login` | 读取并校验 | 支持用户名或邮箱 |
+| `POST /api/orders` | `data/store/orders/<时间戳>.json` | 订单含 items、status、notified_at |
+| `GET /api/orders` | 列举 `orders/` 目录 | 过滤本人 |
+| `PATCH /api/admin/orders/<id>/status` | 改写对应订单文件 | 确认 / 取消 |
+| `GET /api/recipes` | 读 `data/recipes.json` | 无需令牌，匿名可浏览 |
 
-### GitHub Pages 静态演示站（`*.github.io` 免费域名，无需后端）
+购物车是临时态，存 `localStorage`；**下单时**才一次性写入 GitHub，避免每个加减都产生 commit。
 
-push 到 `main` 后，Actions「Deploy Static Demo (GitHub Pages)」会自动构建 `scripts/build_static_site.py` 产出的静态演示站并发布到：
+### 配置写入令牌（一次性）
 
-```
-https://liziwei626.github.io/diancan/
-```
+打开站点右上角 **🔑 存储设置**（`/setup`）：
 
-首次启用只需一步：仓库 **Settings → Pages → Build and deployment → Source 选 GitHub Actions**，然后在 Actions 里 Re-run 该工作流（或任意 push 自动触发）。
-> 私有仓库启用 Pages 需要 GitHub Pro；免费计划可将仓库设为 Public 后启用。该站为演示模式：前端全功能可用，数据由浏览器 `localStorage` 模拟（`static/js/demo-api.js`），顶部有明确提示；真实后端版本见上方 Codespaces/Render 方式。
+1. 访问 [Fine-grained tokens](https://github.com/settings/tokens?type=beta) 新建令牌
+2. Repository access → Only select repositories → 勾选 `liziwei626/diancan`
+3. Permissions → Repository permissions → **Contents: Read and write**
+4. 复制 `github_pat_...` 填进 setup 页，点“保存并验证”
 
-## 四、本地运行
+令牌只存在你本机浏览器 `localStorage`，只用于本仓库，可随时在 GitHub 撤销。
+> 注意：这是**个人令牌**，不适合分发给陌生访客。若要让任意访客下单，需改为后端模式（见第六节）。
+
+### 预置管理员
+
+| 用户名 | 密码 | 角色 |
+| :--- | :--- | :--- |
+| `liziwei626` | `diancan2026` | admin |
+
+改密码：`python scripts/make_user.py --username liziwei626 --password 新密码 --role admin`
+
+---
+
+## 三、菜谱采集
+
+`scripts/scrape_recipes.py` 抓取三站列表页 → 详情页 → 解析 → 下载图片 → 合并去重写 `data/recipes.json`。
+
+解析优先级（抗改版）：
+1. **JSON-LD `schema.org/Recipe`**（`recipeIngredient` / `recipeInstructions` / `image`）
+2. **Microdata**（`itemprop=`）
+3. **CSS 选择器兜底**（每站多套备选）
+
+反爬应对：随机 UA、完整浏览器头、指数退避重试、请求抖动、可选 Cookie / 代理。
+
+本地运行：
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
+pip install requests beautifulsoup4 lxml
+python scripts/scrape_recipes.py --source all --pages 3 --limit 40
+python scripts/scrape_recipes.py --source xiachufang --pages 2 --limit 30
+python scripts/scrape_recipes.py --merge-only      # 仅合并去重
+```
+
+遇到验证码时，从浏览器复制 Cookie 后：
+
+```bash
+export XCF_COOKIE="..."        # 或 DOUGUO_COOKIE / XIANGHA_COOKIE
+export SCRAPE_PROXY="http://user:pass@host:port"   # 需要时
+python scripts/scrape_recipes.py --source xiachufang
+```
+
+GitHub Actions 侧（`.github/workflows/scrape.yml`）：
+- 每日 03:00 UTC 自动跑，也可手动 `workflow_dispatch` 指定来源/页数/条数
+- 抓完自动 `git commit` 菜谱 JSON 与新图片
+- 可配 Secrets：`XCF_COOKIE`、`DOUGUO_COOKIE`、`XIANGHA_COOKIE`、`SCRAPE_PROXY`
+
+---
+
+## 四、页面
+
+| 路径 | 说明 |
+| :--- | :--- |
+| `/` | 菜谱浏览、关键词搜索、按食材反查 |
+| `/recipe?id=` | 菜谱详情（食材、步骤、原站链接、加购） |
+| `/login` `/register` | 登录 / 注册 |
+| `/cart` | 购物车（加减、删除、结算下单） |
+| `/orders` | 我的订单与状态 |
+| `/admin/orders` | 管理员接单（待确认 / 已确认 / 已取消） |
+| `/setup` | GitHub 存储令牌配置 |
+
+---
+
+## 五、订单通知
+
+`.github/workflows/notify.yml` 每 10 分钟运行 `scripts/notify_new_orders.py`：
+
+1. 扫描 `data/store/orders/*.json` 中 `status=pending` 且 `notified_at` 为空的订单
+2. 组装文本（订单号、用户、菜品、时间）
+3. 通过 QQ 官方机器人或企业微信应用消息推给管理员
+4. 成功后把 `notified_at` 写回订单文件并提交
+
+幂等：`notified_at` 去重，重复运行不会重复推送。
+
+配置（仓库 Secrets）：`NOTIFY_CHANNEL=qq|wecom`，以及对应的 `QQ_BOT_APPID/QQ_BOT_SECRET/QQ_GROUP_ID` 或 `WECOM_CORP_ID/WECOM_AGENT_ID/WECOM_SECRET/WECOM_TO_USER`。
+
+> QQ 群主动消息每月仅 4 条，只适合低频提醒；企业微信无此限制，推荐。
+
+手动试跑：`python scripts/notify_new_orders.py --dry-run`
+
+---
+
+## 六、可选：FastAPI 后端模式
+
+`app/` 是完整的 FastAPI + SQLAlchemy 实现（JWT + Argon2 + 管理员订单接口），用于需要「任意访客都能下单」的场景：
+
+```bash
 pip install -r requirements.txt
-cp .env.example .env   # 至少设置 SECRET_KEY、ADMIN_*
-export $(grep -v '^#' .env | xargs)
-uvicorn app.main:app --reload   # http://127.0.0.1:8000
+cp .env.example .env      # 配 DATABASE_URL(Neon) / SECRET_KEY / ADMIN_*
+uvicorn app.main:app --reload
 ```
 
-本地 http 调试请设 `COOKIE_SECURE=False`。
+部署：`render.yaml` → Render 免费版，或用 Codespaces（`.devcontainer` 已自动起服务，端口 8000）。
 
-管理命令：
+---
+
+## 七、构建与测试
 
 ```bash
-python -m app.manage init-db
-python -m app.manage seed-recipes
-python -m app.manage create-admin
-python scripts/scrape_recipes.py --source xiachufang --pages 1 --limit 10
-python scripts/notify_new_orders.py
+python scripts/build_static_site.py --out site    # 产出 Pages 站点
+pytest -q                                          # FastAPI 后端测试
 ```
 
-## 五、用户与管理员
+Pages 部署：`.github/workflows/pages.yml`，push `main` 自动构建发布。
 
-- **users**：`id, username(UNIQUE), email(UNIQUE), password_hash, role('user'|'admin'), created_at`
-- 管理员种子：首次启动且 `users` 为空时，按 `ADMIN_USERNAME / ADMIN_EMAIL / ADMIN_PASSWORD` 创建；未设置则跳过并告警。
-- 权限：菜谱浏览/食材反查公开；购物车/下单/我的订单需登录；`/api/admin/*` 需 admin（否则 403）。
+---
 
-## 六、API 一览
+## 八、Secrets 清单
 
-| 方法 | 路径 | 说明 | 权限 |
-| :--- | :--- | :--- | :--- |
-| POST | `/api/auth/register` | 注册并登录 | 公开 |
-| POST | `/api/auth/login` | 登录（写 HttpOnly Cookie） | 公开 |
-| POST | `/api/auth/logout` | 登出 | 公开 |
-| GET | `/api/auth/me` | 当前用户 | 公开 |
-| GET | `/api/recipes` | 菜谱列表（`q`/`source`/分页） | 公开 |
-| GET | `/api/recipes/search?ingredient=土豆` | 按食材反查 | 公开 |
-| GET | `/api/recipes/{id}` | 菜谱详情 | 公开 |
-| GET/POST | `/api/cart` | 查看/加入购物车 | 登录 |
-| PATCH/DELETE | `/api/cart/{recipe_id}` | 改数量/删除 | 登录 |
-| POST | `/api/orders` | 购物车结算下单 | 登录 |
-| GET | `/api/orders` | 我的订单 | 登录 |
-| GET | `/api/admin/orders` | 全部订单 | 管理员 |
-| PATCH | `/api/admin/orders/{id}/status` | 确认/取消 | 管理员 |
-
-页面：`/` · `/recipe?id=` · `/login` · `/register` · `/cart` · `/orders` · `/admin/orders`。
-
-## 七、订单模型与管理员接收
-
-- **orders**：`id, user_id, status('pending'|'confirmed'|'cancelled'), created_at, notified_at`
-- **order_items**：`id, order_id, recipe_id, recipe_title, quantity`
-
-管理员“接收订单”双通道：
-1. **Web 后台** `/admin/orders`：按时间倒序展示，可确认/取消。
-2. **即时推送**：QQ 机器人或企业微信（见下节）。**不使用邮件**。
-
-## 八、管理员订单通知
-
-### 触发方式：GitHub Actions 轮询（非 Web 内同步）
-`scripts/notify_new_orders.py`：查 `status='pending' AND notified_at IS NULL` → 组装文本 → 发送 → 写 `notified_at`（幂等去重）。`notify.yml` 每 10 分钟执行一次，也支持手动触发。
-
-### 通道一：QQ 官方机器人（q.qq.com）
-私密群 + 机器人主动消息，端点 `POST /v2/groups/{group_id}/messages`。
-**注意**：QQ 群主动消息每月仅 4 条，只适合低频提醒。
-
-### 通道二：企业微信自建应用（推荐）
-注册个人企业微信 → 自建应用 → 管理员微信添加为联系人。无“每月 4 条”限制。配置 `WECOM_CORP_ID / WECOM_AGENT_ID / WECOM_SECRET / WECOM_TO_USER`，设 `NOTIFY_CHANNEL=wecom`。
-
-### 通知文本示例
-```
-🍳 新订单提醒
-订单号：#12
-下单用户：user1
-下单时间：2026-12-17 12:30:00
-菜品清单：
-  · 番茄炒蛋 × 2
-  · 红烧土豆 × 1
-合计：3 份
-请到后台 /admin/orders 确认或取消订单。
-```
-
-## 九、部署到 Render（可选，`*.onrender.com` 免费域名）
-
-1. Neon 创建免费 Postgres，复制连接串（含 `?sslmode=require`）。
-2. Render → New → Blueprint，读取 `render.yaml`；或手动建 Web Service：
-   - Build：`pip install -r requirements.txt`
-   - Start：`uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-   - Health Check：`/api/health`
-3. 填环境变量：`DATABASE_URL`、`SECRET_KEY`、`ADMIN_*`、通知相关；`COOKIE_SECURE=True`。
-4. Render Deploy Hook → GitHub Secrets `RENDER_DEPLOY_HOOK`。
-5. push 到 `main` 自动部署，或 Actions「Deploy to Render」手动触发。
-
-> Render 免费版无持久磁盘：数据库必须用 Neon；图片随仓库持久化（见下节）。
-
-## 十、图片持久化
-
-采集脚本把图片存到 `static/images/recipes/`，数据库存相对文件名。`scrape.yml` 采集后会把新图片 commit 回仓库（`[skip ci]`），重新部署即带上图片。
-
-## 十一、GitHub Actions 与 Secrets
-
-| Workflow | 触发 | 作用 |
-| :--- | :--- | :--- |
-| `ci.yml` | push / PR | 安装依赖 + `pytest` |
-| `deploy.yml` | push main / 手动 | 调用 Render Deploy Hook |
-| `scrape.yml` | 每天 03:00 UTC / 手动 | 采集菜谱并提交图片 |
-| `notify.yml` | 每 10 分钟 / 手动 | 轮询新订单并推送管理员 |
-
-Secrets：`DATABASE_URL`、`SECRET_KEY`、`RENDER_DEPLOY_HOOK`、`NOTIFY_CHANNEL`、`QQ_BOT_APPID`、`QQ_BOT_SECRET`、`QQ_GROUP_ID`、`WECOM_CORP_ID`、`WECOM_AGENT_ID`、`WECOM_SECRET`、`WECOM_TO_USER`。
-
-## 十二、测试
-
-```bash
-pytest -q
-```
-
-覆盖：健康检查、示例数据、按食材反查、注册/登录、购物车→下单、管理员权限与订单状态流转。
+| Secret | 用途 |
+| :--- | :--- |
+| `XCF_COOKIE` / `DOUGUO_COOKIE` / `XIANGHA_COOKIE` | 爬虫遇到验证码时使用 |
+| `SCRAPE_PROXY` | 爬虫代理（可选） |
+| `NOTIFY_CHANNEL` | `qq` 或 `wecom` |
+| `QQ_BOT_APPID` / `QQ_BOT_SECRET` / `QQ_GROUP_ID` | QQ 机器人 |
+| `WECOM_CORP_ID` / `WECOM_AGENT_ID` / `WECOM_SECRET` / `WECOM_TO_USER` | 企业微信 |
+| `RENDER_DEPLOY_HOOK` | Render 后端部署（可选） |

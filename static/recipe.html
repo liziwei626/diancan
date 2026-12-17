@@ -46,6 +46,7 @@
     }
 
     async function addCart(rid) {
+      if (typeof ensureStoreConfigured === "function" && !(await ensureStoreConfigured())) return;
       try {
         await api("/api/cart", { method: "POST", body: { recipe_id: rid, quantity: 1 } });
         toast("已加入购物车", "ok");
