@@ -390,7 +390,7 @@ def scrape_xiangha_bulk(pages: int, new_pages: int, limit: int, known: set[str],
         item = parse_detail(html, url, "xiangha")
         if not item:
             return None
-        item["category"] = cat
+        item["category"] = cat if cat not in ("最新菜谱",) else guess_category(item.get("title", ""), item.get("ingredients", []))
         item["image_path"] = download_cover(s, item.pop("image_remote"), "xiangha", url)
         return item
 
@@ -411,6 +411,32 @@ def scrape_xiangha_bulk(pages: int, new_pages: int, limit: int, known: set[str],
                 log.info("[xiangha] 进度 %d/%d，成功 %d", done, len(targets), len(out))
     log.info("[xiangha] 完成，成功 %d 条", len(out))
     return out
+
+
+def guess_category(title: str, ings: list[str]) -> str:
+    """根据标题/食材关键词推断分类（用于无分类来源或“最新菜谱”）。"""
+    t = title or ""
+    rules = [
+        ("汤羹", ["汤", "羹", "煲"]),
+        ("粥品", ["粥"]),
+        ("凉菜", ["凉拌", "拌", "沙拉"]),
+        ("烘焙", ["蛋糕", "面包", "吐司", "饼干", "曲奇", "蛋挞", "慕斯", "布丁", "派", "贝果", "马芬"]),
+        ("甜品", ["甜品", "糖水", "西米露", "奶冻", "双皮奶", "冰"]),
+        ("早餐", ["早餐", "馒头", "包子", "豆浆", "煎饼", "油条", "三明治"]),
+        ("主食", ["米饭", "炒饭", "面条", "拌面", "饺子", "馄饨", "烙饼", "花卷", "焖饭"]),
+        ("下饭菜", ["下饭", "回锅", "红烧", "干锅", "小炒"]),
+        ("素菜", ["素", "青菜", "西兰花", "豆腐", "茄子", "土豆丝"]),
+    ]
+    for cat, kws in rules:
+        for kw in kws:
+            if kw in t:
+                return cat
+    ing_text = " ".join(ings or [])
+    for cat, kws in rules:
+        for kw in kws:
+            if kw in ing_text:
+                return cat
+    return "家常菜"
 
 
 def load_existing() -> list[dict]:

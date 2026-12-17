@@ -56,6 +56,7 @@ REPLACEMENTS: list[tuple[str, str]] = [
     ('href: "/setup"', 'href: "setup.html"'),
     ('href: "/"', 'href: "index.html"'),
     ('location.href = "/login"', 'location.href = "login.html"'),
+    ('location.href = "/cart"', 'location.href = "cart.html"'),
     ('location.href = "/setup"', 'location.href = "setup.html"'),
     ('location.href = "/orders"', 'location.href = "orders.html"'),
     ('location.href = "/combo"', 'location.href = "combo.html"'),

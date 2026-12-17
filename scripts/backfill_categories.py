@@ -23,7 +23,7 @@ import logging  # noqa: E402
 
 from bs4 import BeautifulSoup  # noqa: E402
 
-from scripts.scrape_recipes import XIANGHA_CATEGORIES, Session  # noqa: E402
+from scripts.scrape_recipes import XIANGHA_CATEGORIES, Session, guess_category  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("backfill")
@@ -56,14 +56,21 @@ def main() -> int:
 
     data = json.load(open(DATA, encoding="utf-8"))
     updated = 0
+    guessed = 0
     for it in data:
-        if (it.get("category") or "其他") == "其他":
+        cur = it.get("category") or "其他"
+        if cur == "其他":
             c = url2cat.get(it.get("source_url"))
             if c:
                 it["category"] = c
                 updated += 1
+        elif cur == "最新菜谱":
+            c = url2cat.get(it.get("source_url"))
+            it["category"] = c if c else guess_category(it.get("title", ""), it.get("ingredients", []))
+            if not c:
+                guessed += 1
     json.dump(data, open(DATA, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
-    log.info("回填完成：更新 %d 条，映射表 %d 条", updated, len(url2cat))
+    log.info("回填完成：映射更新 %d 条，关键词归类 %d 条，映射表 %d 条", updated, guessed, len(url2cat))
     return 0
 
 
