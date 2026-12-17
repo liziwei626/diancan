@@ -36,6 +36,7 @@
   <script>
     renderNav("");
     const msg = document.getElementById("msg");
+    if (typeof ensureStoreConfigured === "function") ensureStoreConfigured();
     async function doRegister() {
       const username = document.getElementById("username").value.trim();
       const email = document.getElementById("email").value.trim();

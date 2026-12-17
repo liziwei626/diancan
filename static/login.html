@@ -32,6 +32,7 @@
   <script>
     renderNav("");
     const msg = document.getElementById("msg");
+    if (typeof ensureStoreConfigured === "function") ensureStoreConfigured();
     async function doLogin() {
       const username = document.getElementById("username").value.trim();
       const password = document.getElementById("password").value;
