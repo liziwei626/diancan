@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# 环境变量
+.env
+.env.*
+!.env.example
+
+# 数据库
+*.db
+*.sqlite
+*.sqlite3
+
+# 采集缓存 / 临时文件
+.cache/
+.pytest_cache/
+tmp/
+*.log
+
+# 编辑器
+.vscode/
+.idea/
+.DS_Store
+
+!static/images/recipes/.gitkeep

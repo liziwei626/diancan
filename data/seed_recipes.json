@@ -1,0 +1,86 @@
+[
+  {
+    "title": "番茄炒蛋",
+    "source": "manual",
+    "source_url": "https://www.xiachufang.com/recipe/100000001/",
+    "description": "国民家常菜，酸甜开胃，五分钟上手。",
+    "ingredients": ["番茄 2 个", "鸡蛋 3 个", "白糖 1 小勺", "盐 适量", "葱花 少许", "食用油 适量"],
+    "steps": [
+      "鸡蛋打散加少许盐；番茄切块。",
+      "热锅倒油，倒入蛋液炒至凝固盛出。",
+      "锅中留底油，下番茄翻炒出汁，加白糖和盐。",
+      "倒回鸡蛋翻炒均匀，撒葱花出锅。"
+    ],
+    "image_path": null
+  },
+  {
+    "title": "红烧土豆",
+    "source": "manual",
+    "source_url": "https://www.douguo.com/cookbook/100000002.html",
+    "description": "软糯入味的红烧土豆，配米饭一绝。",
+    "ingredients": ["土豆 3 个", "生抽 2 勺", "老抽 1 勺", "冰糖 5 粒", "八角 1 颗", "葱姜 适量"],
+    "steps": [
+      "土豆去皮切滚刀块，泡水去淀粉。",
+      "热油下冰糖炒出糖色，下土豆翻炒上色。",
+      "加生抽、老抽、八角、葱姜和没过土豆的热水。",
+      "小火炖 15 分钟，大火收汁即可。"
+    ],
+    "image_path": null
+  },
+  {
+    "title": "蒜蓉西兰花",
+    "source": "manual",
+    "source_url": "https://www.xiangha.com/caipu/100000003.html",
+    "description": "清爽低脂，健康快手。",
+    "ingredients": ["西兰花 1 颗", "大蒜 5 瓣", "盐 适量", "蚝油 1 勺", "食用油 适量"],
+    "steps": [
+      "西兰花掰小朵，盐水浸泡后焯水 1 分钟。",
+      "蒜切末，热油爆香。",
+      "下西兰花大火快炒，加蚝油和盐调味。",
+      "翻炒均匀即可出锅。"
+    ],
+    "image_path": null
+  },
+  {
+    "title": "可乐鸡翅",
+    "source": "manual",
+    "source_url": "https://www.xiachufang.com/recipe/100000004/",
+    "description": "甜咸适口，孩子最爱。",
+    "ingredients": ["鸡翅中 8 个", "可乐 1 罐", "生抽 2 勺", "姜片 3 片", "料酒 1 勺"],
+    "steps": [
+      "鸡翅两面划刀，冷水下锅加料酒焯水。",
+      "锅中少油煎至两面金黄。",
+      "倒入可乐、生抽、姜片，没过鸡翅。",
+      "大火烧开转小火焖 15 分钟，收汁即可。"
+    ],
+    "image_path": null
+  },
+  {
+    "title": "青椒土豆丝",
+    "source": "manual",
+    "source_url": "https://www.douguo.com/cookbook/100000005.html",
+    "description": "酸辣爽脆的下饭神器。",
+    "ingredients": ["土豆 2 个", "青椒 1 个", "干辣椒 3 个", "醋 1 勺", "盐 适量", "蒜末 适量"],
+    "steps": [
+      "土豆切细丝，清水冲去淀粉。",
+      "热油爆香干辣椒和蒜末。",
+      "下土豆丝大火快炒，淋醋。",
+      "加青椒丝和盐，翻炒断生即可。"
+    ],
+    "image_path": null
+  },
+  {
+    "title": "鸡蛋羹",
+    "source": "manual",
+    "source_url": "https://www.xiangha.com/caipu/100000006.html",
+    "description": "嫩滑如布丁，老少皆宜。",
+    "ingredients": ["鸡蛋 2 个", "温水 150ml", "盐 少许", "香油 几滴", "生抽 少许"],
+    "steps": [
+      "鸡蛋打散，加盐和温水搅匀。",
+      "过筛去泡沫，倒入碗中盖保鲜膜。",
+      "水开后中火蒸 10 分钟。",
+      "出锅淋香油和生抽即可。"
+    ],
+    "image_path": null
+  }
+]

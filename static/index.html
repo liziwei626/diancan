@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>菜谱小站 · 首页</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+  <header class="nav"></header>
+  <main>
+    <section class="hero">
+      <h1>🍳 菜谱小站</h1>
+      <p>从下厨房 · 豆果美食 · 香哈 汇聚的家常菜谱库</p>
+    </section>
+
+    <div class="searchbar">
+      <input type="text" id="kw" placeholder="搜索菜名 / 简介…">
+      <select id="src">
+        <option value="">全部来源</option>
+        <option value="xiachufang">下厨房</option>
+        <option value="douguo">豆果美食</option>
+        <option value="xiangha">香哈</option>
+        <option value="manual">本地</option>
+      </select>
+      <button class="btn" id="btnSearch">搜索</button>
+    </div>
+
+    <div class="searchbar" style="margin-top:6px">
+      <input type="text" id="ing" placeholder="按食材反查，例如：土豆 / 鸡蛋 / 番茄">
+      <button class="btn ghost" id="btnIngredient">按食材找菜</button>
+    </div>
+
+    <div id="status" class="empty">加载中…</div>
+    <div class="grid" id="grid"></div>
+    <div style="text-align:center;margin-top:26px">
+      <button class="btn ghost" id="btnMore" style="display:none">加载更多</button>
+    </div>
+  </main>
+
+  <script src="/static/js/app.js"></script>
+  <script>
+    renderNav("/");
+    const grid = document.getElementById("grid");
+    const statusEl = document.getElementById("status");
+    const btnMore = document.getElementById("btnMore");
+    let page = 1, total = 0;
+
+    async function load(reset = false) {
+      if (reset) { page = 1; grid.innerHTML = ""; }
+      statusEl.textContent = "加载中…";
+      statusEl.style.display = "block";
+      try {
+        const kw = document.getElementById("kw").value.trim();
+        const src = document.getElementById("src").value;
+        const ing = document.getElementById("ing").value.trim();
+        let url;
+        if (ing) {
+          url = `/api/recipes/search?ingredient=${encodeURIComponent(ing)}&page=${page}&page_size=24`;
+        } else {
+          const params = new URLSearchParams({ page, page_size: 24 });
+          if (kw) params.set("q", kw);
+          if (src) params.set("source", src);
+          url = `/api/recipes?${params.toString()}`;
+        }
+        const data = await api(url);
+        total = data.total;
+        if (reset) grid.innerHTML = "";
+        if (data.items.length === 0 && reset) {
+          statusEl.textContent = "没有找到菜谱，换个关键词试试～";
+          statusEl.style.display = "block";
+          btnMore.style.display = "none";
+          return;
+        }
+        statusEl.style.display = "none";
+        data.items.forEach(r => grid.appendChild(cardOf(r)));
+        btnMore.style.display = grid.children.length < total ? "inline-flex" : "none";
+      } catch (e) {
+        statusEl.textContent = "加载失败：" + e.message;
+        statusEl.style.display = "block";
+      }
+    }
+
+    function cardOf(r) {
+      const div = document.createElement("div");
+      div.className = "card";
+      div.innerHTML = `
+        ${imageOrPlaceholder(r.image_url, r.title, "thumb")}
+        <div class="body">
+          <h3><a href="/recipe?id=${r.id}">${escapeHtml(r.title)}</a></h3>
+          <div class="src">来源：${escapeHtml(sourceLabel(r.source))}</div>
+          <div class="actions">
+            <a class="btn sm" href="/recipe?id=${r.id}">查看</a>
+          </div>
+        </div>`;
+      return div;
+    }
+
+    document.getElementById("btnSearch").onclick = () => { document.getElementById("ing").value = ""; load(true); };
+    document.getElementById("btnIngredient").onclick = () => { load(true); };
+    btnMore.onclick = () => { page += 1; load(false); };
+    document.getElementById("kw").addEventListener("keydown", e => { if (e.key === "Enter") { document.getElementById("ing").value = ""; load(true); }});
+    document.getElementById("ing").addEventListener("keydown", e => { if (e.key === "Enter") load(true); });
+
+    load(true);
+  </script>
+</body>
+</html>

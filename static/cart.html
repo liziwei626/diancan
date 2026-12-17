@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>购物车 · 菜谱小站</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+  <header class="nav"></header>
+  <main>
+    <div class="toolbar">
+      <h1>🛒 购物车</h1>
+      <button class="btn" id="btnOrder">结算下单</button>
+    </div>
+    <div id="wrap"><div class="empty">加载中…</div></div>
+  </main>
+  <script src="/static/js/app.js"></script>
+  <script>
+    const wrap = document.getElementById("wrap");
+    let cart = null;
+
+    async function load() {
+      try {
+        cart = await api("/api/cart");
+        render();
+      } catch (e) {
+        if (e.status === 401) { location.href = "/login"; return; }
+        wrap.innerHTML = `<div class="empty">加载失败：${escapeHtml(e.message)}</div>`;
+      }
+    }
+
+    function render() {
+      if (!cart.items.length) {
+        wrap.innerHTML = '<div class="empty">购物车是空的，去<a href="/">首页</a>挑几道菜吧～</div>';
+        document.getElementById("btnOrder").disabled = true;
+        return;
+      }
+      document.getElementById("btnOrder").disabled = false;
+      let rows = cart.items.map(it => `
+        <tr>
+          <td>${imageOrPlaceholder(it.image_url, it.title, "thumb")}</td>
+          <td><a href="/recipe?id=${it.recipe_id}">${escapeHtml(it.title)}</a></td>
+          <td>
+            <div class="qty">
+              <button onclick="setQty(${it.recipe_id}, ${it.quantity - 1})">−</button>
+              <span>${it.quantity}</span>
+              <button onclick="setQty(${it.recipe_id}, ${it.quantity + 1})">+</button>
+            </div>
+          </td>
+          <td><button class="btn sm danger" onclick="setQty(${it.recipe_id}, 0)">删除</button></td>
+        </tr>`).join("");
+      wrap.innerHTML = `
+        <table class="cart">
+          <thead><tr><th>图片</th><th>菜名</th><th>数量</th><th>操作</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+        <p style="text-align:right;color:#8a8378;margin-top:14px">共 ${cart.total_quantity} 份</p>`;
+    }
+
+    async function setQty(recipeId, qty) {
+      if (qty < 0) return;
+      try {
+        cart = await api(`/api/cart/${recipeId}`, { method: "PATCH", body: { quantity: qty } });
+        render();
+      } catch (e) { toast(e.message, "err"); }
+    }
+
+    document.getElementById("btnOrder").onclick = async () => {
+      if (!confirm("确认下单？")) return;
+      try {
+        const order = await api("/api/orders", { method: "POST" });
+        toast("下单成功，订单号 #" + order.id, "ok");
+        setTimeout(() => location.href = "/orders", 700);
+      } catch (e) { toast(e.message, "err"); }
+    };
+
+    load();
+  </script>
+</body>
+</html>

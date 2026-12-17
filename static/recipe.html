@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>菜谱详情 · 菜谱小站</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+  <header class="nav"></header>
+  <main>
+    <div id="wrap"><div class="empty">加载中…</div></div>
+  </main>
+  <script src="/static/js/app.js"></script>
+  <script>
+    renderNav("");
+    const id = getQuery("id");
+    const wrap = document.getElementById("wrap");
+
+    async function load() {
+      if (!id) { wrap.innerHTML = '<div class="empty">缺少菜谱 ID</div>'; return; }
+      try {
+        const r = await api(`/api/recipes/${id}`);
+        const ings = (r.ingredients || []).map(i => `<li>${escapeHtml(i)}</li>`).join("") || "<li>（暂无）</li>";
+        const steps = (r.steps || []).map(s => `<li>${escapeHtml(s)}</li>`).join("") || "<li>（暂无）</li>";
+        wrap.innerHTML = `
+          <div class="detail">
+            ${r.image_url ? `<img class="cover" src="${escapeHtml(r.image_url)}" alt="${escapeHtml(r.title)}">` : ""}
+            <h1>${escapeHtml(r.title)}</h1>
+            <div class="meta">来源：${escapeHtml(sourceLabel(r.source))}
+              ${r.source_url ? ` · <a href="${escapeHtml(r.source_url)}" target="_blank" rel="noopener">原文链接</a>` : ""}
+            </div>
+            ${r.description ? `<p>${escapeHtml(r.description)}</p>` : ""}
+            <div style="display:flex;gap:10px;align-items:center;margin:8px 0 4px">
+              <button class="btn" onclick="addCart(${r.id})">加入购物车</button>
+              <a class="btn ghost" href="/cart">去购物车</a>
+            </div>
+            <h2>食材</h2>
+            <ul class="ingredients">${ings}</ul>
+            <h2>做法步骤</h2>
+            <ol class="steps">${steps}</ol>
+          </div>`;
+      } catch (e) {
+        wrap.innerHTML = `<div class="empty">加载失败：${escapeHtml(e.message)}</div>`;
+      }
+    }
+
+    async function addCart(rid) {
+      try {
+        await api("/api/cart", { method: "POST", body: { recipe_id: rid, quantity: 1 } });
+        toast("已加入购物车", "ok");
+      } catch (e) {
+        if (e.status === 401) { toast("请先登录", "err"); setTimeout(() => location.href = "/login", 800); }
+        else toast(e.message, "err");
+      }
+    }
+
+    load();
+  </script>
+</body>
+</html>
