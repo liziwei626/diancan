@@ -205,3 +205,19 @@ python scripts/build_index.py --pages 8 --new-pages 300   # 扩索引（便宜�
 python scripts/enrich.py --limit 60                       # 处理队列
 python scripts/enrich.py --reparse                        # 离线重解析
 ```
+
+## 十五、20 万条索引 / 分片加载 / recipe-scrapers 兜底
+
+- **sitemap 批量发现**：`https://www.xiangha.cn/sitemap.xml` → 47 个分片，每片 1 万条 URL。
+  `--sitemap-shards 20` 用 20 次请求即可拿到 20 万条索引（实测 28 秒）
+- **分片加载**：站点 `data/index/manifest.json` + `data/index/shard-00X.json`（每片 1 万条）。
+  首屏只拉第一片，浏览翻页按需拉下一片；分类/待补全筛选时才加载全量
+- **待补全筛选**：首页“待补全 N”胶囊，走 `GET /api/recipes?detail=missing`
+- **兜底解析**：`scripts/enrich.py` 先试 `recipe_scrapers.scrape_html(html, online=False)`，
+  失败回退 BeautifulSoup 选择器；两者都只吃本地 HTML，不发请求
+- **详情表分离**：`data/details.json`（{id: 食材/步骤/简介}），索引条目本身不含长文本
+
+```bash
+python scripts/build_index.py --sitemap-shards 20 --pages 8 --new-pages 300 --target 200000
+python scripts/enrich.py --limit 60
+```

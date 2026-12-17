@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""阶段二：按需补全详情（抓取 / 解析解耦）。
+"""阶段二：按需补全详情（抓取 / 解析解耦，recipe-scrapers 兜底）。
 
-- 队列来源：data/queue/*.json（前端点“抓取完整做法”时写入，或手工放文件）
-- 抓取：把详情页 HTML 以 gzip 存到 data/raw/xiangha/<id>.html.gz
-- 解析：从 raw HTML 解析出食材/步骤，写入 data/index.json（has_detail=true）
-- --reparse：不联网，直接把已有 raw HTML 全部重新解析一遍（改版/改逻辑后使用）
+- 队列：data/queue/*.json（前端点“抓取完整做法”写入）
+- 抓取：详情 HTML 以 gzip 存 data/raw/xiangha/<id>.html.gz
+- 解析：优先 recipe-scrapers，失败回退 BeautifulSoup 选择器
+- 写入：data/details.json（{id: {ingredients, steps, description}}）+ 回填 index 的标题/封面
+- --reparse：离线重解析全部 raw HTML（改版只重跑解析，零网络请求）
 
 用法：
-    python scripts/enrich.py --limit 40
+    python scripts/enrich.py --limit 60
     python scripts/enrich.py --ids 100108217,78027071
     python scripts/enrich.py --reparse
 """
@@ -34,21 +35,55 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger("enrich")
 
 INDEX = os.path.join(ROOT, "data", "index.json")
+DETAILS = os.path.join(ROOT, "data", "details.json")
 QUEUE = os.path.join(ROOT, "data", "queue")
 RAW = os.path.join(ROOT, "data", "raw", "xiangha")
 
 
-def load_index() -> list[dict]:
-    if os.path.exists(INDEX):
-        return json.load(open(INDEX, encoding="utf-8"))
-    return []
+def load(path: str, default):
+    if not os.path.exists(path):
+        return default
+    try:
+        return json.load(open(path, encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return default
 
 
-def save_index(items: list[dict]) -> None:
-    json.dump(items, open(INDEX, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+def save(path: str, obj) -> None:
+    json.dump(obj, open(path, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
 
 
-def parse_html(html: str, url: str) -> dict | None:
+def parse_with_recipe_scrapers(html: str, url: str) -> dict | None:
+    """优先用 recipe-scrapers 的离线解析（只解析 HTML，不发请求）。"""
+    try:
+        from recipe_scrapers import scrape_html  # type: ignore
+    except Exception:  # noqa: BLE001
+        return None
+    try:
+        scraper = scrape_html(html, org_url=url, online=False)
+        ings = [str(x).strip() for x in (scraper.ingredients() or []) if str(x).strip()]
+        steps = [str(x).strip() for x in (scraper.instructions_list() or []) if str(x).strip()]
+        if not ings or not steps:
+            return None
+        try:
+            title = scraper.title() or ""
+        except Exception:  # noqa: BLE001
+            title = ""
+        try:
+            img = scraper.image() or None
+        except Exception:  # noqa: BLE001
+            img = None
+        try:
+            desc = scraper.description() or None
+        except Exception:  # noqa: BLE001
+            desc = None
+        return {"title": title, "ingredients": ings[:40], "steps": steps[:40], "description": desc, "cover": img}
+    except Exception as exc:  # noqa: BLE001
+        log.debug("recipe-scrapers 解析失败，回退 BS4: %s", exc)
+        return None
+
+
+def parse_with_bs4(html: str) -> dict | None:
     soup = BeautifulSoup(html, "lxml")
     t = soup.select_one("h2.dish-title") or soup.select_one("h1.dish-step-title") or soup.select_one("h1")
     title = (t.get_text(" ", strip=True) if t else "").strip()
@@ -71,47 +106,16 @@ def parse_html(html: str, url: str) -> dict | None:
     d = soup.select_one("meta[name=description]")
     if d is not None:
         desc = (d.get("content") or "").strip() or None
-    return {
-        "title": title,
-        "ingredients": ings[:40],
-        "steps": steps[:40],
-        "description": desc,
-        "cover": cover,
-    }
+    return {"title": title, "ingredients": ings[:40], "steps": steps[:40], "description": desc, "cover": cover}
+
+
+def parse_html(html: str, url: str) -> dict | None:
+    return parse_with_recipe_scrapers(html, url) or parse_with_bs4(html)
 
 
 def raw_path(rid: int) -> str:
     os.makedirs(RAW, exist_ok=True)
     return os.path.join(RAW, f"{rid}.html.gz")
-
-
-def fetch_one(sess: Session, rid: int, url: str) -> str | None:
-    html = sess.get(url, "xiangha", referer="https://www.xiangha.cn/")
-    if not html:
-        return None
-    with gzip.open(raw_path(rid), "wt", encoding="utf-8") as f:
-        f.write(html)
-    return html
-
-
-def apply_parse(entry: dict, parsed: dict, sess: Session | None = None, rid: int | None = None) -> bool:
-    if not parsed:
-        return False
-    entry["ingredients"] = parsed["ingredients"]
-    entry["steps"] = parsed["steps"]
-    entry["description"] = parsed.get("description")
-    entry["has_detail"] = True
-    if not entry.get("title") and parsed.get("title"):
-        entry["title"] = parsed["title"]
-    # 索引阶段未下载封面的，补一张
-    if not entry.get("image_url") and parsed.get("cover"):
-        if sess is not None and rid is not None:
-            name = download_cover(sess, parsed["cover"], "xiangha", entry.get("source_url", ""))
-            if name:
-                entry["image_url"] = f"/static/images/recipes/{name}"
-        else:
-            entry["image_url"] = parsed["cover"]
-    return True
 
 
 def queue_ids(limit: int) -> list[int]:
@@ -137,28 +141,48 @@ def drop_queue(rid: int) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--limit", type=int, default=40)
-    ap.add_argument("--ids", default=None, help="逗号分隔的菜谱ID")
-    ap.add_argument("--reparse", action="store_true", help="不联网，重解析全部 raw HTML")
+    ap.add_argument("--limit", type=int, default=60)
+    ap.add_argument("--ids", default=None)
+    ap.add_argument("--reparse", action="store_true")
     args = ap.parse_args()
 
-    items = load_index()
-    by_id = {x["id"]: x for x in items}
+    index = load(INDEX, [])
+    by_id = {x["id"]: x for x in index}
+    details = load(DETAILS, {})
     sess = Session()
     done = 0
 
+    def apply(rid: int, parsed: dict | None, entry: dict | None, fetch_cover: bool) -> bool:
+        if not parsed:
+            return False
+        details[str(rid)] = {
+            "ingredients": parsed["ingredients"],
+            "steps": parsed["steps"],
+            "description": parsed.get("description"),
+        }
+        if entry is not None:
+            if not entry.get("title") or entry["title"].startswith("菜谱 #"):
+                entry["title"] = parsed.get("title") or entry.get("title")
+            if not entry.get("img") and parsed.get("cover"):
+                if fetch_cover:
+                    name = download_cover(sess, parsed["cover"], "xiangha", entry.get("source_url", ""))
+                    if name:
+                        entry["img"] = name
+                else:
+                    entry["img"] = parsed["cover"]
+        return True
+
     if args.reparse:
         files = sorted(glob.glob(os.path.join(RAW, "*.html.gz")))
-        log.info("重解析 %d 个 HTML", len(files))
+        log.info("重解析 %d 个 HTML（不联网）", len(files))
         for p in files:
             rid = int(os.path.basename(p).split(".")[0])
-            entry = by_id.get(rid)
-            if entry is None:
-                continue
             html = gzip.open(p, "rt", encoding="utf-8").read()
-            if apply_parse(entry, parse_html(html, entry.get("source_url", ""))):
+            entry = by_id.get(rid)
+            if apply(rid, parse_html(html, entry.get("source_url", "") if entry else ""), entry, False):
                 done += 1
-        save_index(items)
+        save(DETAILS, details)
+        save(INDEX, index)
         log.info("重解析完成：%d 条", done)
         return 0
 
@@ -166,20 +190,37 @@ def main() -> int:
     log.info("待补全 %d 条", len(ids))
     for rid in ids[: args.limit]:
         entry = by_id.get(rid)
-        if entry is None or not entry.get("source_url"):
-            drop_queue(rid)
-            continue
-        html = fetch_one(sess, rid, entry["source_url"])
-        if not html:
-            log.warning("抓取失败 #%s", rid)
-            continue
-        if apply_parse(entry, parse_html(html, entry["source_url"]), sess, rid):
+        if entry is None:
+            entry = {
+                "id": rid,
+                "title": f"菜谱 #{rid}",
+                "category": "其他",
+                "source": "xiangha",
+                "source_url": f"https://www.xiangha.cn/caipu/{rid}.html",
+                "img": None,
+            }
+            by_id[rid] = entry
+            index.append(entry)
+        html = None
+        rp = raw_path(rid)
+        if os.path.exists(rp):
+            html = gzip.open(rp, "rt", encoding="utf-8").read()
+        if html is None:
+            html = sess.get(entry["source_url"], "xiangha", referer="https://www.xiangha.cn/")
+            if not html:
+                log.warning("抓取失败 #%s", rid)
+                continue
+            with gzip.open(rp, "wt", encoding="utf-8") as f:
+                f.write(html)
+        if apply(rid, parse_html(html, entry["source_url"]), entry, True):
             done += 1
-            log.info("补全 #%s %s（食材%d 步骤%d）", rid, entry["title"], len(entry["ingredients"]), len(entry["steps"]))
+            d = details[str(rid)]
+            log.info("补全 #%s %s（食材%d 步骤%d）", rid, entry["title"], len(d["ingredients"]), len(d["steps"]))
         drop_queue(rid)
 
-    save_index(items)
-    log.info("本次补全 %d 条，索引共 %d 条（完整 %d）", done, len(items), sum(1 for x in items if x.get("has_detail")))
+    save(DETAILS, details)
+    save(INDEX, index)
+    log.info("本次补全 %d 条；索引 %d 条，详情 %d 条", done, len(index), len(details))
     return 0 if done else 2
 
 

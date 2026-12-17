@@ -46,7 +46,7 @@
     const grid = document.getElementById("grid");
     const statusEl = document.getElementById("status");
     const btnMore = document.getElementById("btnMore");
-    let page = 1, total = 0, activeCat = "";
+    let page = 1, total = 0, activeCat = "", detailFilter = "";
 
     async function loadCats() {
       try {
@@ -58,6 +58,13 @@
         all.textContent = "全部 " + d.total;
         all.onclick = () => selectCat("", all);
         box.appendChild(all);
+        const missing = document.createElement("button");
+        missing.className = "chip";
+        missing.textContent = "待补全 " + (d.total - (d.detail_count || 0));
+        missing.onclick = () => {
+          activeCat = ""; detailFilter = "missing"; setActive(missing); load(true);
+        };
+        box.appendChild(missing);
         d.items.forEach(c => {
           const b = document.createElement("button");
           b.className = "chip";
@@ -68,10 +75,15 @@
       } catch (e) { /* 忽略分类加载失败 */ }
     }
 
-    function selectCat(name, btn) {
-      activeCat = name;
+    function setActive(btn) {
       document.querySelectorAll("#cats .chip").forEach(x => x.classList.remove("active"));
       if (btn) btn.classList.add("active");
+    }
+
+    function selectCat(name, btn) {
+      activeCat = name;
+      detailFilter = "";
+      setActive(btn);
       document.getElementById("ing").value = "";
       load(true);
     }
@@ -92,6 +104,7 @@
           if (kw) params.set("q", kw);
           if (src) params.set("source", src);
           if (activeCat) params.set("category", activeCat);
+          if (detailFilter) params.set("detail", detailFilter);
           url = `/api/recipes?${params.toString()}`;
         }
         const data = await api(url);

@@ -162,28 +162,117 @@
     if (k) localStorage.setItem(k, JSON.stringify(c));
   }
 
-  // ---------------- 菜谱（静态） ----------------
+  // ---------------- 菜谱（分片索引 + 按需详情） ----------------
   var RECIPES = null;
+  var MANIFEST = null;
+  var LOADED = 0;
+  var ALL_PROMISE = null;
+  var DETAILS = null;
+  var DETAILS_PROMISE = null;
+
+  function normalize(x) {
+    var img = x.img || x.image_url || null;
+    if (img && img.charAt(0) === "/") img = img.replace(/^\//, "");
+    if (img && img.indexOf("http") !== 0 && img.indexOf("static/") !== 0) {
+      img = "static/images/recipes/" + img;
+    }
+    x.img = img;
+    x.image_url = img;
+    if (typeof x.has_detail === "undefined") {
+      x.has_detail = x.d === 1 || !!(x.ingredients && x.ingredients.length);
+    }
+    if (!x.title) x.title = "菜谱 #" + x.id;
+    return x;
+  }
+
   async function recipes() {
     if (RECIPES) return RECIPES;
-    // 优先读取“索引 + 按需详情”合并后的数据；否则回退到全量菜谱文件
+    var m = await realFetch("data/index/manifest.json", { cache: "no-cache" });
+    if (m.ok) {
+      MANIFEST = await m.json();
+      RECIPES = [];
+      await loadShard(0);
+      return RECIPES;
+    }
     var r = await realFetch("data/index.json", { cache: "no-cache" });
     if (!r.ok) r = await realFetch("data/recipes.json", { cache: "no-cache" });
     var data = await r.json();
-    RECIPES = data.map(function (x) {
-      if (x.image_url && x.image_url.charAt(0) === "/") {
-        x.image_url = x.image_url.replace(/^\//, "");
-      }
-      if (x.image_url && x.image_url.indexOf("http") === 0) {
-        // 索引阶段的远端封面，直接使用 CDN 地址
-      }
-      if (typeof x.has_detail === "undefined") {
-        x.has_detail = !!(x.ingredients && x.ingredients.length && x.steps && x.steps.length);
-      }
-      return x;
-    });
+    RECIPES = data.map(normalize);
     return RECIPES;
   }
+
+  async function loadShard(i) {
+    if (!MANIFEST || i >= MANIFEST.shards.length || i < LOADED) return;
+    var sh = MANIFEST.shards[i];
+    var r = await realFetch("data/index/" + sh.file, { cache: "no-cache" });
+    if (!r.ok) return;
+    var arr = await r.json();
+    for (var k = 0; k < arr.length; k++) RECIPES.push(normalize(arr[k]));
+    LOADED = Math.max(LOADED, i + 1);
+  }
+
+  async function ensureCount(n) {
+    while (MANIFEST && RECIPES.length < n && LOADED < MANIFEST.shards.length) {
+      await loadShard(LOADED);
+    }
+  }
+
+  async function ensureAll() {
+    if (!MANIFEST) return RECIPES;
+    if (!ALL_PROMISE) {
+      ALL_PROMISE = (async function () {
+        for (var i = LOADED; i < MANIFEST.shards.length; i++) await loadShard(i);
+      })();
+    }
+    return ALL_PROMISE;
+  }
+
+  async function ensureDetails() {
+    if (DETAILS) return DETAILS;
+    if (!DETAILS_PROMISE) {
+      DETAILS_PROMISE = (async function () {
+        try {
+          var r = await realFetch("data/details.json", { cache: "no-cache" });
+          DETAILS = r.ok ? await r.json() : {};
+        } catch (e) {
+          DETAILS = {};
+        }
+        return DETAILS;
+      })();
+    }
+    return DETAILS_PROMISE;
+  }
+
+  function summary(entry, details) {
+    var d = details && (details[entry.id] || details[String(entry.id)]);
+    var has = !!d || entry.has_detail === true;
+    return {
+      id: entry.id,
+      title: entry.title,
+      source: entry.source || "xiangha",
+      category: entry.category || "其他",
+      source_url: entry.source_url,
+      image_url: entry.img || entry.image_url || null,
+      has_detail: has,
+    };
+  }
+
+  function withDetail(entry, details) {
+    var d = details && (details[entry.id] || details[String(entry.id)]);
+    return {
+      id: entry.id,
+      title: entry.title,
+      source: entry.source || "xiangha",
+      category: entry.category || "其他",
+      source_url: entry.source_url,
+      image_url: entry.img || entry.image_url || null,
+      has_detail: !!d,
+      ingredients: d ? d.ingredients : [],
+      steps: d ? d.steps : [],
+      description: d ? d.description : null,
+    };
+  }
+
   function findRecipe(list, id) {
     for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
     return null;
@@ -219,9 +308,13 @@
       });
     }
 
-    // ---- 分类统计（无需令牌） ----
+    // ---- 分类统计（无需令牌；优先用 manifest，瞬时返回） ----
     var R = await recipes();
     if (path === "/api/categories" && method === "GET") {
+      if (MANIFEST) {
+        return ok({ total: MANIFEST.total, detail_count: MANIFEST.detail_count, items: MANIFEST.categories });
+      }
+      var Dm = await ensureDetails();
       var counter = {};
       R.forEach(function (r) {
         var c = r.category || "其他";
@@ -230,43 +323,69 @@
       var arr = Object.keys(counter).map(function (k) {
         return { name: k, count: counter[k] };
       }).sort(function (a, b) { return b.count - a.count; });
-      return ok({ total: R.length, items: arr });
+      return ok({ total: R.length, detail_count: Object.keys(Dm).length, items: arr });
     }
 
     if (path === "/api/recipes" && method === "GET") {
       var q = (query.get("q") || "").toLowerCase();
       var src = query.get("source") || "";
       var cat = query.get("category") || "";
+      var detail = query.get("detail") || ""; // missing | ready
       var page = Math.max(1, Number(query.get("page") || 1));
       var size = Math.max(1, Number(query.get("page_size") || 20));
+      // 有筛选条件时需要全量索引；纯浏览按页拉分片
+      if (q || cat || detail) await ensureAll();
+      else await ensureCount(page * size);
       var list = R.filter(function (r) {
         if (src && r.source !== src) return false;
         if (cat && (r.category || "其他") !== cat) return false;
-        if (q) {
-          var hay = ((r.title || "") + " " + (r.description || "")).toLowerCase();
-          if (hay.indexOf(q) < 0) return false;
-        }
+        if (detail === "missing" && r.has_detail) return false;
+        if (detail === "ready" && !r.has_detail) return false;
+        if (q && (r.title || "").toLowerCase().indexOf(q) < 0) return false;
         return true;
       });
+      var totalCount = MANIFEST ? (q || cat || detail ? list.length : MANIFEST.total) : list.length;
       var s = (page - 1) * size;
-      return ok({ total: list.length, page: page, page_size: size, items: list.slice(s, s + size) });
+      var items = list.slice(s, s + size).map(function (x) {
+        return {
+          id: x.id, title: x.title, source: x.source, category: x.category,
+          source_url: x.source_url, image_url: x.img, has_detail: !!x.has_detail,
+        };
+      });
+      return ok({ total: totalCount, page: page, page_size: size, items: items });
     }
     if (path === "/api/recipes/search") {
       var ing = (query.get("ingredient") || "").toLowerCase();
       var page2 = Math.max(1, Number(query.get("page") || 1));
       var size2 = Math.max(1, Number(query.get("page_size") || 20));
+      await ensureAll();
+      var Ds = await ensureDetails();
       var hit = R.filter(function (r) {
-        return (r.ingredients || []).some(function (x) {
+        var dd = Ds[r.id] || Ds[String(r.id)];
+        return dd && (dd.ingredients || []).some(function (x) {
           return String(x).toLowerCase().indexOf(ing) >= 0;
         });
       });
       var s2 = (page2 - 1) * size2;
-      return ok({ total: hit.length, page: page2, page_size: size2, items: hit.slice(s2, s2 + size2) });
+      var items2 = hit.slice(s2, s2 + size2).map(function (x) {
+        return {
+          id: x.id, title: x.title, source: x.source, category: x.category,
+          source_url: x.source_url, image_url: x.img, has_detail: true,
+        };
+      });
+      return ok({ total: hit.length, page: page2, page_size: size2, items: items2 });
     }
     m = path.match(/^\/api\/recipes\/(\d+)$/);
     if (m) {
-      var one = findRecipe(R, Number(m[1]));
-      return one ? ok(one) : result(404, "菜谱不存在");
+      var rid = Number(m[1]);
+      var one = findRecipe(R, rid);
+      if (!one) {
+        await ensureAll();
+        one = findRecipe(R, rid);
+      }
+      if (!one) return result(404, "菜谱不存在");
+      var Dt = await ensureDetails();
+      return ok(withDetail(one, Dt));
     }
 
     // ---- 以下均需存储令牌 ----
@@ -339,6 +458,9 @@
     if (path.indexOf("/api/cart") === 0) {
       if (!me) return result(401, "请先登录");
       var cart = getCart();
+      // 购物车里的菜可能落在未加载的分片里
+      var missing = Object.keys(cart).some(function (id) { return !findRecipe(R, Number(id)); });
+      if (missing) await ensureAll();
 
       function cartOut() {
         var items = [];

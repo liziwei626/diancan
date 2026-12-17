@@ -78,39 +78,60 @@ def rewrite_text(text: str, name: str) -> str:
     return text
 
 
-def load_recipes() -> list[dict]:
-    """优先使用“索引+按需详情”的 data/index.json；否则用全量 data/recipes.json。"""
+def load_data() -> tuple[list[dict], dict]:
+    """读取轻量索引 data/index.json + 详情表 data/details.json（兼容旧 recipes.json）。"""
     index_path = os.path.join(DATA, "index.json")
-    for path in (index_path, RECIPES_JSON):
-        if not os.path.exists(path):
-            continue
+    details_path = os.path.join(DATA, "details.json")
+    if os.path.exists(index_path):
         try:
-            data = json.load(open(path, encoding="utf-8"))
+            items = json.load(open(index_path, encoding="utf-8")) or []
         except Exception:  # noqa: BLE001
-            continue
-        if isinstance(data, list) and data:
-            n_full = sum(1 for x in data if x.get("has_detail") or (x.get("ingredients") and x.get("steps")))
-            print(f"使用 {os.path.basename(path)}：{len(data)} 条（含完整做法 {n_full} 条）")
-            return data
+            items = []
+        details = {}
+        if os.path.exists(details_path):
+            try:
+                details = json.load(open(details_path, encoding="utf-8")) or {}
+            except Exception:  # noqa: BLE001
+                details = {}
+        if isinstance(items, list) and items:
+            print(f"使用 index.json：{len(items)} 条（详情 {len(details)} 条）")
+            return items, details
 
-    print("未找到 data/recipes.json，回退到 seed_recipes.json")
-    with open(SEED_JSON, "r", encoding="utf-8") as f:
-        seed = json.load(f)
+    if os.path.exists(RECIPES_JSON):
+        legacy = json.load(open(RECIPES_JSON, encoding="utf-8")) or []
+        details = {}
+        items = []
+        for x in legacy:
+            if x.get("ingredients") and x.get("steps"):
+                details[str(x["id"])] = {
+                    "ingredients": x["ingredients"],
+                    "steps": x["steps"],
+                    "description": x.get("description"),
+                }
+            items.append({
+                "id": x.get("id"),
+                "title": x.get("title"),
+                "category": x.get("category") or "其他",
+                "source": x.get("source", "manual"),
+                "source_url": x.get("source_url"),
+                "img": x.get("image_path"),
+            })
+        print(f"使用 recipes.json 回退：{len(items)} 条")
+        return items, details
+
+    print("未找到索引数据，回退到 seed_recipes.json")
+    seed = json.load(open(SEED_JSON, encoding="utf-8"))
     items = []
     for i, r in enumerate(seed, 1):
-        img = r.get("image_path")
         items.append({
             "id": i,
             "title": r["title"],
+            "category": r.get("category", "其他"),
             "source": r.get("source", "manual"),
             "source_url": r.get("source_url"),
-            "ingredients": r.get("ingredients", []),
-            "steps": r.get("steps", []),
-            "description": r.get("description"),
-            "image_url": f"/static/images/recipes/{img}" if img else None,
-            "created_at": None,
+            "img": r.get("image_path"),
         })
-    return items
+    return items, {}
 
 
 def copy_store_defaults(out: str) -> None:
@@ -161,17 +182,48 @@ def main() -> int:
     with open(os.path.join(out, "static", "js", "app.js"), "w", encoding="utf-8") as f:
         f.write(app_js)
 
-    items = load_recipes()
-    # Pages 部署在 /<repo>/ 子路径下，绝对路径会 404，统一改成相对路径
+    items, details = load_data()
+    # Pages 部署在 /<repo>/ 子路径下，绝对路径会 404；本地图片统一存文件名，远端图保留 URL
     for it in items:
-        u = it.get("image_url")
-        if isinstance(u, str) and u.startswith("/"):
-            it["image_url"] = u.lstrip("/")
-    with open(os.path.join(out, "data", "recipes.json"), "w", encoding="utf-8") as f:
-        json.dump(items, f, ensure_ascii=False, indent=2)
-    # 同时提供 index.json（前端优先读取该文件）
-    with open(os.path.join(out, "data", "index.json"), "w", encoding="utf-8") as f:
-        json.dump(items, f, ensure_ascii=False, indent=2)
+        img = it.get("img") or it.get("image_url")
+        if isinstance(img, str):
+            img = img.replace("/static/images/recipes/", "").lstrip("/")
+        it["img"] = img
+        it.pop("image_url", None)
+        it["d"] = 1 if (str(it["id"]) in details) else 0
+
+    # 索引分片：首片先加载，其余按需（避免一次性下载几十 MB）
+    shard_dir = os.path.join(out, "data", "index")
+    os.makedirs(shard_dir, exist_ok=True)
+    SHARD_SIZE = 10000
+    shards = []
+    for i in range(0, len(items), SHARD_SIZE):
+        chunk = items[i:i + SHARD_SIZE]
+        name = f"shard-{i // SHARD_SIZE:03d}.json"
+        with open(os.path.join(shard_dir, name), "w", encoding="utf-8") as f:
+            json.dump(chunk, f, ensure_ascii=False, separators=(",", ":"))
+        shards.append({
+            "file": name,
+            "count": len(chunk),
+            "from": chunk[0]["id"] if chunk else 0,
+            "to": chunk[-1]["id"] if chunk else 0,
+        })
+
+    cat_counter: dict[str, int] = {}
+    for it in items:
+        c = it.get("category") or "其他"
+        cat_counter[c] = cat_counter.get(c, 0) + 1
+    manifest = {
+        "total": len(items),
+        "detail_count": len(details),
+        "shard_size": SHARD_SIZE,
+        "shards": shards,
+        "categories": [{"name": k, "count": v} for k, v in sorted(cat_counter.items(), key=lambda kv: -kv[1])],
+    }
+    with open(os.path.join(out, "data", "index", "manifest.json"), "w", encoding="utf-8") as f:
+        json.dump(manifest, f, ensure_ascii=False, separators=(",", ":"))
+    with open(os.path.join(out, "data", "details.json"), "w", encoding="utf-8") as f:
+        json.dump(details, f, ensure_ascii=False, separators=(",", ":"))
 
     src_img = os.path.join(STATIC, "images", "recipes")
     dst_img = os.path.join(out, "static", "images", "recipes")
