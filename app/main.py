@@ -3,13 +3,13 @@ import logging
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import settings
-from .database import SessionLocal, init_db
+from .database import SessionLocal, get_db, init_db
 from .routers import admin, auth, cart, orders, recipes
 from .seed import ensure_dirs, load_seed_recipes, seed_admin
 
@@ -55,6 +55,18 @@ def health():
     return {"status": "ok", "app": settings.APP_NAME}
 
 
+@app.get("/api/categories")
+def categories(db=Depends(get_db)):
+    from collections import Counter
+
+    from .models import Recipe
+
+    rows = db.query(Recipe.category).all()
+    c = Counter((r[0] or "其他") for r in rows)
+    items = [{"name": k, "count": v} for k, v in c.most_common()]
+    return {"total": len(rows), "items": items}
+
+
 app.mount("/static", StaticFiles(directory=settings.STATIC_DIR), name="static")
 
 
@@ -95,3 +107,8 @@ def orders_page():
 @app.get("/admin/orders", include_in_schema=False)
 def admin_orders_page():
     return _page("admin.html")
+
+
+@app.get("/combo", include_in_schema=False)
+def combo_page():
+    return _page("combo.html")

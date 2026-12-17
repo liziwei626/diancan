@@ -75,6 +75,7 @@ async function renderNav(active) {
 
   const links = [
     { href: "/", label: "首页" },
+    { href: "/combo", label: "自由搭配" },
     { href: "/cart", label: "购物车", needLogin: true },
     { href: "/orders", label: "我的订单", needLogin: true },
   ];

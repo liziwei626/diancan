@@ -212,15 +212,29 @@
       });
     }
 
-    // ---- 菜谱：始终可读（无需令牌） ----
+    // ---- 分类统计（无需令牌） ----
     var R = await recipes();
+    if (path === "/api/categories" && method === "GET") {
+      var counter = {};
+      R.forEach(function (r) {
+        var c = r.category || "其他";
+        counter[c] = (counter[c] || 0) + 1;
+      });
+      var arr = Object.keys(counter).map(function (k) {
+        return { name: k, count: counter[k] };
+      }).sort(function (a, b) { return b.count - a.count; });
+      return ok({ total: R.length, items: arr });
+    }
+
     if (path === "/api/recipes" && method === "GET") {
       var q = (query.get("q") || "").toLowerCase();
       var src = query.get("source") || "";
+      var cat = query.get("category") || "";
       var page = Math.max(1, Number(query.get("page") || 1));
       var size = Math.max(1, Number(query.get("page_size") || 20));
       var list = R.filter(function (r) {
         if (src && r.source !== src) return false;
+        if (cat && (r.category || "其他") !== cat) return false;
         if (q) {
           var hay = ((r.title || "") + " " + (r.description || "")).toLowerCase();
           if (hay.indexOf(q) < 0) return false;
@@ -446,6 +460,57 @@
         of.data.status = body.status;
         await writeFile(op, of.data, "chore(order): #" + m[1] + " -> " + body.status);
         return ok(of.data);
+      }
+    }
+
+    // ---- 自由搭配（套餐） ----
+    if (path.indexOf("/api/combos") === 0) {
+      if (!me) return result(401, "请先登录");
+
+      async function allCombos() {
+        var files = await listDir("data/store/combos");
+        var js = files.filter(function (f) { return /\.json$/.test(f.name); });
+        var loaded = await Promise.all(js.map(function (f) {
+          return readFile("data/store/combos/" + f.name).catch(function () { return null; });
+        }));
+        return loaded.filter(Boolean).map(function (x) { return x.data; });
+      }
+
+      if (path === "/api/combos" && method === "GET") {
+        var mine = (await allCombos())
+          .filter(function (c) { return c.username === me.username; })
+          .sort(function (a, b) { return b.id - a.id; });
+        return ok(mine);
+      }
+      if (path === "/api/combos" && method === "POST") {
+        var ids = body.recipe_ids || [];
+        if (!ids.length) return result(400, "请至少选择一道菜");
+        var items = ids.map(function (id) {
+          var r = findRecipe(R, Number(id));
+          return { recipe_id: Number(id), title: r ? r.title : null, category: r ? r.category : null };
+        });
+        var cid = Date.now();
+        var combo = {
+          id: cid,
+          username: me.username,
+          title: String(body.title || "我的搭配"),
+          items: items,
+          created_at: nowISO(),
+        };
+        await writeFile("data/store/combos/" + cid + ".json", combo, "feat(combo): #" + cid + " by " + me.username);
+        return ok(combo, 201);
+      }
+      m = path.match(/^\/api\/combos\/(\d+)$/);
+      if (m && method === "DELETE") {
+        var f = await readFile("data/store/combos/" + m[1] + ".json");
+        if (!f || f.data.username !== me.username) return result(404, "搭配不存在");
+        // 用空内容覆盖删除
+        var c2 = cfg();
+        await ghFetch("/contents/data/store/combos/" + m[1] + ".json", {
+          method: "DELETE",
+          body: JSON.stringify({ message: "chore(combo): delete #" + m[1], sha: f.sha, branch: c2.branch }),
+        });
+        return ok({ detail: "已删除" });
       }
     }
 

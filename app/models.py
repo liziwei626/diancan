@@ -40,6 +40,7 @@ class Recipe(Base):
     id = Column(Integer, primary_key=True, index=True)
     title = Column(String(255), nullable=False, index=True)
     source = Column(String(32), nullable=False, default="manual")
+    category = Column(String(32), nullable=True, default="其他", index=True)
     source_url = Column(String(1024), nullable=True)
     ingredients = Column(Text, nullable=False, default="[]")  # JSON 数组字符串
     steps = Column(Text, nullable=False, default="[]")  # JSON 数组字符串

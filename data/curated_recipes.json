@@ -4,21 +4,46 @@
     "source": "xiachufang",
     "source_url": "https://www.xiachufang.com/recipe/107760890/",
     "description": "酸甜开胃的糖醋荷包蛋，酱汁裹满煎蛋，配米饭一绝。",
-    "ingredients": ["鸡蛋 2-3个", "盐 少量", "淀粉 1勺", "蚝油 1勺", "生抽 1勺", "醋 1勺", "番茄酱 1勺", "白糖 半勺", "葱花 适量", "清水 适量"],
+    "ingredients": [
+      "鸡蛋 2-3个",
+      "盐 少量",
+      "淀粉 1勺",
+      "蚝油 1勺",
+      "生抽 1勺",
+      "醋 1勺",
+      "番茄酱 1勺",
+      "白糖 半勺",
+      "葱花 适量",
+      "清水 适量"
+    ],
     "steps": [
       "2勺生抽、1勺醋、1勺蚝油、1勺番茄酱、少量盐、半勺糖、1勺玉米淀粉调成酱汁。",
       "先煎几个荷包蛋，煎至两面金黄盛出。",
       "蒜末炒香，倒入荷包蛋。",
       "淋入调好的酱汁，小火收汁，撒葱花出锅。"
     ],
-    "image_remote": "https://aka.doubaocdn.com/s/GpbjZJIEJW"
+    "image_remote": "https://aka.doubaocdn.com/s/GpbjZJIEJW",
+    "category": "家常菜"
   },
   {
     "title": "红烧排骨土豆",
     "source": "xiachufang",
     "source_url": "https://www.xiachufang.com/recipe/107778764/",
     "description": "排骨软烂、土豆软糯，汤汁浓稠下饭。",
-    "ingredients": ["排骨 500克", "土豆 200克", "葱 适量", "姜 适量", "蒜 适量", "料酒 适量", "生抽 适量", "八角 适量", "桂皮 适量", "小米辣 适量", "盐 适量", "香叶 适量"],
+    "ingredients": [
+      "排骨 500克",
+      "土豆 200克",
+      "葱 适量",
+      "姜 适量",
+      "蒜 适量",
+      "料酒 适量",
+      "生抽 适量",
+      "八角 适量",
+      "桂皮 适量",
+      "小米辣 适量",
+      "盐 适量",
+      "香叶 适量"
+    ],
     "steps": [
       "排骨冷水下锅，加姜片和料酒，大火煮开撇去浮沫，煮2-3分钟后捞出，用温水冲洗干净沥干。",
       "热锅冷油，放入排骨大火炒干水分，加葱姜蒜、八角、桂皮、小米辣炒香，沿锅边淋料酒，加生抽翻炒均匀。",
@@ -26,28 +51,53 @@
       "放入土豆块，继续炖8-15分钟至土豆软糯。",
       "尝咸淡加盐调味，大火收汁，不停翻炒至汤汁浓稠出锅。"
     ],
-    "image_remote": "https://aka.doubaocdn.com/s/ZqSME3tzoB"
+    "image_remote": "https://aka.doubaocdn.com/s/ZqSME3tzoB",
+    "category": "家常菜"
   },
   {
     "title": "红烧日本豆腐",
     "source": "xiachufang",
     "source_url": "https://www.xiachufang.com/recipe/107646801/",
     "description": "外酥里嫩的红烧日本豆腐，裹满酱汁，比饭店的还香。",
-    "ingredients": ["日本豆腐 3根", "木耳 适量", "胡萝卜 适量", "青红椒 适量", "葱蒜末 适量", "生抽 1勺", "醋 半勺", "老抽 半勺", "蚝油 半勺", "白糖 1勺", "淀粉 1勺", "清水 半碗"],
+    "ingredients": [
+      "日本豆腐 3根",
+      "木耳 适量",
+      "胡萝卜 适量",
+      "青红椒 适量",
+      "葱蒜末 适量",
+      "生抽 1勺",
+      "醋 半勺",
+      "老抽 半勺",
+      "蚝油 半勺",
+      "白糖 1勺",
+      "淀粉 1勺",
+      "清水 半碗"
+    ],
     "steps": [
       "日本豆腐切段，裹一层薄薄的土豆淀粉。",
       "油温六成热，中大火炸至金黄硬壳捞出。",
       "锅留少许油，炒香葱蒜末和配菜，倒入调好的酱汁小火煮到微稠。",
       "倒入炸好的豆腐，大火快速翻匀即可出锅。"
     ],
-    "image_remote": "https://aka.doubaocdn.com/s/C5ZNILnedW"
+    "image_remote": "https://aka.doubaocdn.com/s/C5ZNILnedW",
+    "category": "家常菜"
   },
   {
     "title": "回锅肉",
     "source": "xiachufang",
     "source_url": "https://www.xiachufang.com/recipe/107789355/",
     "description": "一盘菜配两碗饭的家常菜顶流，肉片卷成灯盏窝，咸鲜微辣带一点回甜。",
-    "ingredients": ["五花肉 500克", "青蒜 2-3根", "小米辣 2个", "姜 3片", "花椒 10-15粒", "料酒 1勺", "白糖 1小勺", "甜面酱 1勺", "郫县豆瓣酱 2勺"],
+    "ingredients": [
+      "五花肉 500克",
+      "青蒜 2-3根",
+      "小米辣 2个",
+      "姜 3片",
+      "花椒 10-15粒",
+      "料酒 1勺",
+      "白糖 1小勺",
+      "甜面酱 1勺",
+      "郫县豆瓣酱 2勺"
+    ],
     "steps": [
       "蒜苗择洗干净，蒜白和蒜叶切寸段，姜切片。",
       "带皮五花肉冷水下锅，放姜片、花椒、料酒，大火烧开撇沫，小火煮20-25分钟至筷子能轻松扎透，捞出放凉。",
@@ -56,14 +106,26 @@
       "肉片拨到锅边，下郫县豆瓣酱炒出红油，加甜面酱炒香，放一点白糖中和咸味。",
       "下蒜白与肉片翻炒，再放蒜叶和小米辣，快速炒至断生即可。"
     ],
-    "image_remote": "https://aka.doubaocdn.com/s/oViHXpxbs3"
+    "image_remote": "https://aka.doubaocdn.com/s/oViHXpxbs3",
+    "category": "下饭菜"
   },
   {
     "title": "大片红烧肉",
     "source": "douguo",
     "source_url": "https://www.douguo.com/cookbook/3359838.html",
     "description": "大片五花肉煎出油脂再慢炖，软糯入味、肥而不腻。",
-    "ingredients": ["五花肉 约800克", "葱 适量", "姜 适量", "蒜 4-5瓣", "八角 2-3粒", "桂皮 一块", "香叶 2-3片", "冰糖 适量", "酱油 适量", "十三香 1勺"],
+    "ingredients": [
+      "五花肉 约800克",
+      "葱 适量",
+      "姜 适量",
+      "蒜 4-5瓣",
+      "八角 2-3粒",
+      "桂皮 一块",
+      "香叶 2-3片",
+      "冰糖 适量",
+      "酱油 适量",
+      "十三香 1勺"
+    ],
     "steps": [
       "五花肉切大片。",
       "葱姜蒜备好，八角、桂皮洗净。",
@@ -75,14 +137,26 @@
       "尝咸淡，补一点酱油，倒入砂锅。",
       "砂锅再煲热一下即可，更入味。"
     ],
-    "image_remote": "https://cp1.douguo.com/upload/caiku/8/a/e/800_8ad52108ae3361c4d3e88a9c19e92c1e.jpg"
+    "image_remote": "https://cp1.douguo.com/upload/caiku/8/a/e/800_8ad52108ae3361c4d3e88a9c19e92c1e.jpg",
+    "category": "家常菜"
   },
   {
     "title": "烤南瓜配鼠尾草",
     "source": "douguo",
     "source_url": "https://www.douguo.com/cookbook/3361425.html",
     "description": "外焦里嫩、香甜绵软，带香草与坚果风味的烤箱菜。",
-    "ingredients": ["贝贝南瓜或奶油南瓜 600g", "特级初榨橄榄油 45ml", "海盐 4g", "黑胡椒 适量", "烟熏红椒粉 1g", "新鲜迷迭香 1小枝", "新鲜鼠尾草 10片", "欧芹 5g", "南瓜籽 15g", "杏仁片 15g"],
+    "ingredients": [
+      "贝贝南瓜或奶油南瓜 600g",
+      "特级初榨橄榄油 45ml",
+      "海盐 4g",
+      "黑胡椒 适量",
+      "烟熏红椒粉 1g",
+      "新鲜迷迭香 1小枝",
+      "新鲜鼠尾草 10片",
+      "欧芹 5g",
+      "南瓜籽 15g",
+      "杏仁片 15g"
+    ],
     "steps": [
       "南瓜洗净去籽，保留外皮，切成2-3厘米厚的月牙块，擦干水分。",
       "南瓜加20ml橄榄油、海盐、黑胡椒、烟熏红椒粉和切碎的迷迭香拌匀；烤箱预热200℃，平铺烤25-35分钟，中途翻面至金黄微焦。",
@@ -90,14 +164,25 @@
       "南瓜籽和杏仁片烤香备用，烤好的南瓜摆盘。",
       "淋上鼠尾草橄榄油，撒坚果，用新鲜鼠尾草点缀。"
     ],
-    "image_remote": "https://aka.doubaocdn.com/s/miAuavQW1i"
+    "image_remote": "https://aka.doubaocdn.com/s/miAuavQW1i",
+    "category": "素菜"
   },
   {
     "title": "超下饭的葱烧荷包蛋",
     "source": "douguo",
     "source_url": "https://www.douguo.com/cookbook/3361426.html",
     "description": "用葱烧大排的做法烧荷包蛋，葱香浓郁，鸡蛋吸饱汤汁一口爆汁。",
-    "ingredients": ["鸡蛋 7个", "大葱 半根", "小香葱 100g", "生抽 2-3勺", "盐 一点点", "冰糖 5-6粒", "蒜末 七八瓣", "胡椒粉 半勺", "清水 一小碗"],
+    "ingredients": [
+      "鸡蛋 7个",
+      "大葱 半根",
+      "小香葱 100g",
+      "生抽 2-3勺",
+      "盐 一点点",
+      "冰糖 5-6粒",
+      "蒜末 七八瓣",
+      "胡椒粉 半勺",
+      "清水 一小碗"
+    ],
     "steps": [
       "大葱切斜刀块，小葱从中间切两半备用。",
       "大葱先下锅炸出葱香和葱油，捞出备用。",
@@ -109,14 +194,24 @@
       "加红椒粒，大火收汁至浓稠，沿锅边淋一点醋。",
       "起锅前淋葱油，出锅装盘。"
     ],
-    "image_remote": "https://aka.doubaocdn.com/s/0fIxubznlk"
+    "image_remote": "https://aka.doubaocdn.com/s/0fIxubznlk",
+    "category": "下饭菜"
   },
   {
     "title": "低脂鲜蔬豆腐牛肉丸汤",
     "source": "douguo",
     "source_url": "https://www.douguo.com/cookbook/3361434.html",
     "description": "少油少盐的一碗鲜汤，蛋白质丰富，暖胃又顶饱。",
-    "ingredients": ["潮汕牛肉丸 3-5颗", "内酯豆腐 1盒", "鸡蛋 1-2个", "生菜 2片", "蚝油 半勺", "白胡椒 少许", "香油 2滴", "盐 少许"],
+    "ingredients": [
+      "潮汕牛肉丸 3-5颗",
+      "内酯豆腐 1盒",
+      "鸡蛋 1-2个",
+      "生菜 2片",
+      "蚝油 半勺",
+      "白胡椒 少许",
+      "香油 2滴",
+      "盐 少许"
+    ],
     "steps": [
       "锅里放一点点油，打入鸡蛋，小火煎至两面金黄。",
       "用铲子划成大块，方便汤色变白。",
@@ -125,14 +220,27 @@
       "放入生菜烫软，加盐、蚝油和白胡椒粉调味。",
       "撒葱花或香菜，滴香油，关火出锅。"
     ],
-    "image_remote": "https://aka.doubaocdn.com/s/2XqIimjuzZ"
+    "image_remote": "https://aka.doubaocdn.com/s/2XqIimjuzZ",
+    "category": "汤羹"
   },
   {
     "title": "麻辣冷吃兔头",
     "source": "douguo",
     "source_url": "https://www.douguo.com/cookbook/3361439.html",
     "description": "自贡风味的冷吃系列，卤过再炸，麻辣干香，越啃越上瘾。",
-    "ingredients": ["新鲜兔头 20个", "姜 10g", "大葱 30g", "冰糖 适量", "花椒、大料、八角 各少许", "菜籽油 100g", "干辣椒段 50g", "老抽 少许", "盐 适量", "鸡精 少许", "自家老卤 1份"],
+    "ingredients": [
+      "新鲜兔头 20个",
+      "姜 10g",
+      "大葱 30g",
+      "冰糖 适量",
+      "花椒、大料、八角 各少许",
+      "菜籽油 100g",
+      "干辣椒段 50g",
+      "老抽 少许",
+      "盐 适量",
+      "鸡精 少许",
+      "自家老卤 1份"
+    ],
     "steps": [
       "兔头洗净，去掉淋巴，用清水加盐浸泡15分钟。",
       "锅里加水，放姜片、大葱和高度白酒，兔头冷水下锅焯水，烧开撇去浮沫。",
@@ -143,6 +251,7 @@
       "干辣椒段和花椒冲洗干净，与兔头一起小火轻炒。",
       "炒香后捞出，冷吃更入味。"
     ],
-    "image_remote": "https://cp1.douguo.com/upload/caiku/9/5/6/750_950769f12d2789e8ca69a77ae22c1e06.jpg"
+    "image_remote": "https://cp1.douguo.com/upload/caiku/9/5/6/750_950769f12d2789e8ca69a77ae22c1e06.jpg",
+    "category": "下饭菜"
   }
 ]

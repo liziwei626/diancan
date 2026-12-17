@@ -16,6 +16,7 @@ def list_recipes(
     db: Session = Depends(get_db),
     q: str | None = Query(default=None, description="按标题/简介模糊搜索"),
     source: str | None = Query(default=None, description="来源过滤"),
+    category: str | None = Query(default=None, description="分类过滤"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
 ):
@@ -25,6 +26,8 @@ def list_recipes(
         query = query.filter(or_(Recipe.title.ilike(like), Recipe.description.ilike(like)))
     if source:
         query = query.filter(Recipe.source == source)
+    if category:
+        query = query.filter(Recipe.category == category)
 
     total = query.count()
     items = (

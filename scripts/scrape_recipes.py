@@ -25,7 +25,9 @@ import os
 import random
 import re
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.parse import urljoin, urlparse
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -56,6 +58,37 @@ BASE_HEADERS = {
 }
 
 SOURCE_CATEGORY = {"xiachufang": "下厨房", "douguo": "豆果美食", "xiangha": "香哈"}
+
+# 香哈分类：slug -> 中文分类名（用于菜品分类与前端筛选）
+XIANGHA_CATEGORIES: dict[str, str] = {
+    "c-jiachang": "家常菜",
+    "c-xiafan": "下饭菜",
+    "c-kuaishoucai": "快手菜",
+    "z-sucai": "素菜",
+    "z-liangcai": "凉菜",
+    "z-tanggeng": "汤羹",
+    "zs-zhoupin": "粥品",
+    "c-zaocan": "早餐",
+    "c-wucan": "午餐",
+    "c-wancan": "晚餐",
+    "c-yexiao": "夜宵",
+    "c-xiawucha": "下午茶",
+    "c-sifangcai": "私房菜",
+    "c-nongjiacai": "农家菜",
+    "c-kaiweicai": "开胃菜",
+    "c-yanke": "宴客菜",
+    "c-lanrenshipu": "懒人食谱",
+    "c-errenshijie": "二人世界",
+    "c-shengri": "生日",
+    "c-sushe": "宿舍",
+    "s-roulei": "肉类",
+    "s-dannai": "蛋奶",
+    "s-yulei": "鱼类",
+    "s-shuichan": "水产",
+    "s-shucai": "蔬菜",
+    "s-doulei": "豆类",
+    "s-wugu": "五谷杂粮",
+}
 
 
 class Session:
@@ -308,6 +341,78 @@ def scrape_source(sess: Session, source: str, pages: int, limit: int, known: set
     return out
 
 
+def _thread_session() -> Session:
+    local = threading.local()
+    if not hasattr(local, "sess"):
+        local.sess = Session()
+    return local.sess
+
+
+def scrape_xiangha_bulk(pages: int, new_pages: int, limit: int, known: set[str], workers: int = 6) -> list[dict]:
+    """按分类批量抓取香哈菜谱（分类页 + 最新页 + 详情页），返回带 category 的条目。"""
+    sess = Session()
+    jobs: list[tuple[str, str]] = []
+    for slug, name in XIANGHA_CATEGORIES.items():
+        for p in range(1, max(1, pages) + 1):
+            url = f"https://www.xiangha.cn/caipu/{slug}/" if p == 1 else f"https://www.xiangha.cn/caipu/{slug}/{p}/"
+            jobs.append((url, name))
+    # 最新菜谱分页（可持续翻页获取大量新菜谱）
+    for p in range(1, max(0, new_pages) + 1):
+        jobs.append((f"https://www.xiangha.cn/caipu/new/{p}/", "最新菜谱"))
+
+    link_cat: dict[str, str] = {}
+    for url, cat in jobs:
+        html = sess.get(url, "xiangha", tries=1)
+        if not html:
+            continue
+        soup = BeautifulSoup(html, "lxml")
+        got = 0
+        for a in soup.find_all("a", href=True):
+            full = urljoin("https://www.xiangha.cn/", a["href"])
+            if re.search(r"/caipu/\d+\.html$", urlparse(full).path):
+                if full not in link_cat:
+                    link_cat[full] = cat
+                    got += 1
+        log.info("[xiangha] %s 新增链接 %d（累计 %d）", cat, got, len(link_cat))
+
+    targets = [(u, c) for u, c in link_cat.items() if u not in known][:limit]
+    log.info("[xiangha] 待抓取 %d 条（已跳过 %d 条已入库）", len(targets), len(link_cat) - len([u for u, _ in targets]))
+
+    out: list[dict] = []
+    lock = threading.Lock()
+
+    def work(pair: tuple[str, str]) -> dict | None:
+        url, cat = pair
+        s = _thread_session()
+        html = s.get(url, "xiangha", referer="https://www.xiangha.cn/")
+        if not html:
+            return None
+        item = parse_detail(html, url, "xiangha")
+        if not item:
+            return None
+        item["category"] = cat
+        item["image_path"] = download_cover(s, item.pop("image_remote"), "xiangha", url)
+        return item
+
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        futures = {ex.submit(work, t): t for t in targets}
+        done = 0
+        for fut in as_completed(futures):
+            done += 1
+            try:
+                item = fut.result()
+            except Exception as exc:  # noqa: BLE001
+                log.warning("抓取异常: %s", exc)
+                continue
+            if item:
+                with lock:
+                    out.append(item)
+            if done % 20 == 0:
+                log.info("[xiangha] 进度 %d/%d，成功 %d", done, len(targets), len(out))
+    log.info("[xiangha] 完成，成功 %d 条", len(out))
+    return out
+
+
 def load_existing() -> list[dict]:
     if not os.path.exists(DATA_FILE):
         return []
@@ -332,11 +437,12 @@ def merge(existing: list[dict], new_items: list[dict]) -> list[dict]:
         else:
             by_key[key] = dict(item)
     items = list(by_key.values())
-    items.sort(key=lambda x: (x.get("source", ""), x.get("title", "")))
+    items.sort(key=lambda x: (x.get("source", ""), x.get("category", ""), x.get("title", "")))
     for i, it in enumerate(items, 1):
         it["id"] = i
         img = it.get("image_path")
         it["image_url"] = f"/static/images/recipes/{img}" if img else None
+        it.setdefault("category", "其他")
         it.pop("image_remote", None)
     return items
 
@@ -352,6 +458,7 @@ def main() -> int:
     p = argparse.ArgumentParser(description="三站菜谱采集")
     p.add_argument("--source", default="all")
     p.add_argument("--pages", type=int, default=1)
+    p.add_argument("--new-pages", type=int, default=0, dest="new_pages", help="香哈最新菜谱翻页数")
     p.add_argument("--limit", type=int, default=40)
     p.add_argument("--merge-only", action="store_true")
     args = p.parse_args()
@@ -370,7 +477,10 @@ def main() -> int:
             log.error("未知来源: %s", src)
             continue
         try:
-            got = scrape_source(sess, src, args.pages, args.limit, known)
+            if src == "xiangha":
+                got = scrape_xiangha_bulk(args.pages, args.new_pages, args.limit, known)
+            else:
+                got = scrape_source(sess, src, args.pages, args.limit, known)
             log.info("[%s] 本次成功 %d 条", src, len(got))
             all_new.extend(got)
         except Exception as exc:  # noqa: BLE001

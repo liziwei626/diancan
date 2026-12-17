@@ -31,6 +31,7 @@ PAGES = [
     "cart.html",
     "orders.html",
     "admin.html",
+    "combo.html",
     "setup.html",
 ]
 
@@ -42,6 +43,7 @@ REPLACEMENTS: list[tuple[str, str]] = [
     ('src="/static/', 'src="static/'),
     ('href="/recipe?id=', 'href="recipe.html?id='),
     ('href="/cart"', 'href="cart.html"'),
+    ('href="/combo"', 'href="combo.html"'),
     ('href="/orders"', 'href="orders.html"'),
     ('href="/login"', 'href="login.html"'),
     ('href="/register"', 'href="register.html"'),
@@ -49,12 +51,14 @@ REPLACEMENTS: list[tuple[str, str]] = [
     ('href="/setup"', 'href="setup.html"'),
     ('href="/"', 'href="index.html"'),
     ('href: "/cart"', 'href: "cart.html"'),
+    ('href: "/combo"', 'href: "combo.html"'),
     ('href: "/orders"', 'href: "orders.html"'),
     ('href: "/setup"', 'href: "setup.html"'),
     ('href: "/"', 'href: "index.html"'),
     ('location.href = "/login"', 'location.href = "login.html"'),
     ('location.href = "/setup"', 'location.href = "setup.html"'),
     ('location.href = "/orders"', 'location.href = "orders.html"'),
+    ('location.href = "/combo"', 'location.href = "combo.html"'),
     ('location.href = "/"', 'location.href = "index.html"'),
 ]
 

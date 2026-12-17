@@ -31,6 +31,7 @@ class RecipeOut(BaseModel):
     id: int
     title: str
     source: str
+    category: str | None = None
     source_url: str | None = None
     ingredients: list[str] = []
     steps: list[str] = []

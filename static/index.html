@@ -31,6 +31,8 @@
       <button class="btn ghost" id="btnIngredient">按食材找菜</button>
     </div>
 
+    <div class="chips" id="cats"></div>
+
     <div id="status" class="empty">加载中…</div>
     <div class="grid" id="grid"></div>
     <div style="text-align:center;margin-top:26px">
@@ -44,7 +46,35 @@
     const grid = document.getElementById("grid");
     const statusEl = document.getElementById("status");
     const btnMore = document.getElementById("btnMore");
-    let page = 1, total = 0;
+    let page = 1, total = 0, activeCat = "";
+
+    async function loadCats() {
+      try {
+        const d = await api("/api/categories");
+        const box = document.getElementById("cats");
+        box.innerHTML = "";
+        const all = document.createElement("button");
+        all.className = "chip active";
+        all.textContent = "全部 " + d.total;
+        all.onclick = () => selectCat("", all);
+        box.appendChild(all);
+        d.items.forEach(c => {
+          const b = document.createElement("button");
+          b.className = "chip";
+          b.textContent = c.name + " " + c.count;
+          b.onclick = () => selectCat(c.name, b);
+          box.appendChild(b);
+        });
+      } catch (e) { /* 忽略分类加载失败 */ }
+    }
+
+    function selectCat(name, btn) {
+      activeCat = name;
+      document.querySelectorAll("#cats .chip").forEach(x => x.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+      document.getElementById("ing").value = "";
+      load(true);
+    }
 
     async function load(reset = false) {
       if (reset) { page = 1; grid.innerHTML = ""; }
@@ -61,6 +91,7 @@
           const params = new URLSearchParams({ page, page_size: 24 });
           if (kw) params.set("q", kw);
           if (src) params.set("source", src);
+          if (activeCat) params.set("category", activeCat);
           url = `/api/recipes?${params.toString()}`;
         }
         const data = await api(url);
@@ -88,7 +119,7 @@
         ${imageOrPlaceholder(r.image_url, r.title, "thumb")}
         <div class="body">
           <h3><a href="/recipe?id=${r.id}">${escapeHtml(r.title)}</a></h3>
-          <div class="src">来源：${escapeHtml(sourceLabel(r.source))}</div>
+          <div class="src">来源：${escapeHtml(sourceLabel(r.source))} · ${escapeHtml(r.category || "其他")}</div>
           <div class="actions">
             <a class="btn sm" href="/recipe?id=${r.id}">查看</a>
           </div>
@@ -102,6 +133,7 @@
     document.getElementById("kw").addEventListener("keydown", e => { if (e.key === "Enter") { document.getElementById("ing").value = ""; load(true); }});
     document.getElementById("ing").addEventListener("keydown", e => { if (e.key === "Enter") load(true); });
 
+    loadCats();
     load(true);
   </script>
 </body>

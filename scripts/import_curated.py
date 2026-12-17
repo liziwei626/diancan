@@ -47,6 +47,7 @@ def main() -> int:
             "title": it["title"],
             "source": src,
             "source_url": it["source_url"],
+            "category": it.get("category") or "其他",
             "ingredients": it.get("ingredients", []),
             "steps": it.get("steps", []),
             "description": it.get("description"),

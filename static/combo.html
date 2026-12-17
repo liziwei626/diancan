@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>自由搭配 · 菜谱小站</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+  <header class="nav"></header>
+  <main>
+    <div class="toolbar">
+      <h1>🧩 自由搭配</h1>
+      <span style="color:#8a8378;font-size:14px">选几道菜 → 自动合并食材清单 → 一键加购</span>
+    </div>
+
+    <div class="chips" id="cats"></div>
+
+    <div class="searchbar" style="margin:6px 0 14px">
+      <input type="text" id="kw" placeholder="搜索菜名…">
+      <button class="btn ghost" id="btnSearch">搜索</button>
+    </div>
+
+    <div class="combo-layout">
+      <div class="panel">
+        <h3>菜品库</h3>
+        <div id="list" class="empty">加载中…</div>
+        <div style="text-align:center;margin-top:12px">
+          <button class="btn ghost" id="btnMore" style="display:none">加载更多</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>我的搭配（<span id="cnt">0</span> 道）</h3>
+        <div id="picked"></div>
+        <h3 style="margin-top:18px">合并食材清单</h3>
+        <div id="ings" style="max-height:320px;overflow:auto"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">
+          <button class="btn" id="btnCart">全部加入购物车</button>
+          <button class="btn ghost" id="btnSave">保存搭配</button>
+          <button class="btn ghost" id="btnClear">清空</button>
+        </div>
+        <h3 style="margin-top:22px">已保存的搭配</h3>
+        <div id="saved" style="font-size:14px;color:#8a8378">暂无</div>
+      </div>
+    </div>
+  </main>
+  <script src="/static/js/app.js"></script>
+  <script>
+    renderNav("/combo");
+    const listEl = document.getElementById("list");
+    const pickedEl = document.getElementById("picked");
+    const ingsEl = document.getElementById("ings");
+    const savedEl = document.getElementById("saved");
+    const btnMore = document.getElementById("btnMore");
+    let page = 1, activeCat = "", kw = "", picks = [];
+
+    try { picks = JSON.parse(localStorage.getItem("combo_picks") || "[]"); } catch (e) { picks = []; }
+    const recipeCache = {};
+
+    function savePicks() { localStorage.setItem("combo_picks", JSON.stringify(picks)); }
+
+    async function loadCats() {
+      try {
+        const d = await api("/api/categories");
+        const box = document.getElementById("cats");
+        box.innerHTML = "";
+        const all = document.createElement("button");
+        all.className = "chip active";
+        all.textContent = "全部 " + d.total;
+        all.onclick = () => { activeCat = ""; setActive(all); load(true); };
+        box.appendChild(all);
+        d.items.forEach(c => {
+          const b = document.createElement("button");
+          b.className = "chip";
+          b.textContent = c.name + " " + c.count;
+          b.onclick = () => { activeCat = c.name; setActive(b); load(true); };
+          box.appendChild(b);
+        });
+      } catch (e) {}
+    }
+    function setActive(btn) {
+      document.querySelectorAll("#cats .chip").forEach(x => x.classList.remove("active"));
+      btn.classList.add("active");
+    }
+
+    async function load(reset) {
+      if (reset) { page = 1; listEl.innerHTML = ""; listEl.style.display = "block"; }
+      const params = new URLSearchParams({ page, page_size: 30 });
+      if (activeCat) params.set("category", activeCat);
+      if (kw) params.set("q", kw);
+      try {
+        const d = await api("/api/recipes?" + params.toString());
+        if (!d.items.length && reset) { listEl.className = "empty"; listEl.textContent = "没有找到菜谱"; btnMore.style.display = "none"; return; }
+        d.items.forEach(r => { recipeCache[r.id] = r; listEl.appendChild(rowOf(r)); });
+        btnMore.style.display = (page * 30 < d.total) ? "inline-flex" : "none";
+      } catch (e) {
+        listEl.className = "empty";
+        listEl.textContent = "加载失败：" + e.message;
+      }
+    }
+
+    function rowOf(r) {
+      const div = document.createElement("div");
+      div.className = "pick-item";
+      const on = picks.indexOf(r.id) >= 0;
+      div.innerHTML = `
+        <input type="checkbox" ${on ? "checked" : ""} data-id="${r.id}">
+        <span class="t">${escapeHtml(r.title)}</span>
+        <span class="c">${escapeHtml(r.category || "其他")}</span>`;
+      div.querySelector("input").onchange = (e) => toggle(r.id, e.target.checked, r);
+      return div;
+    }
+
+    function toggle(id, on, r) {
+      if (on) { if (picks.indexOf(id) < 0) picks.push(id); recipeCache[id] = r; }
+      else { picks = picks.filter(x => x !== id); }
+      savePicks();
+      renderPicked();
+    }
+
+    function renderPicked() {
+      document.getElementById("cnt").textContent = picks.length;
+      if (!picks.length) {
+        pickedEl.innerHTML = '<div style="color:#8a8378;font-size:14px">还没有选菜，从左侧勾选吧</div>';
+        ingsEl.innerHTML = '<div style="color:#8a8378;font-size:14px">—</div>';
+        return;
+      }
+      pickedEl.innerHTML = picks.map(id => {
+        const r = recipeCache[id];
+        return `<div class="pick-item"><span class="t">${escapeHtml(r ? r.title : ("菜谱#" + id))}</span>
+          <button class="btn sm danger" onclick="removePick(${id})">移除</button></div>`;
+      }).join("");
+
+      const groups = {};
+      picks.forEach(id => {
+        const r = recipeCache[id];
+        if (!r || !r.ingredients) return;
+        r.ingredients.forEach(s => {
+          const m = String(s).match(/^([^\d\s]+)\s*(.*)$/);
+          const name = (m ? m[1] : s).trim();
+          const amount = (m ? m[2] : "").trim();
+          if (!name) return;
+          groups[name] = groups[name] || [];
+          if (amount) groups[name].push(amount);
+        });
+      });
+      const keys = Object.keys(groups).sort();
+      ingsEl.innerHTML = keys.length
+        ? keys.map(k => `<div class="ing-line"><span>${escapeHtml(k)}</span>
+            <span style="color:#8a8378">${escapeHtml([...new Set(groups[k])].join(" / "))}</span></div>`).join("")
+        : '<div style="color:#8a8378;font-size:14px">所选菜谱暂无食材信息</div>';
+    }
+
+    window.removePick = function (id) {
+      picks = picks.filter(x => x !== id);
+      savePicks();
+      renderPicked();
+      document.querySelectorAll('#list input[type=checkbox]').forEach(cb => {
+        if (Number(cb.dataset.id) === id) cb.checked = false;
+      });
+    };
+
+    document.getElementById("btnCart").onclick = async () => {
+      if (!picks.length) { toast("先选几道菜", "err"); return; }
+      try {
+        for (const id of picks) {
+          await api("/api/cart", { method: "POST", body: { recipe_id: id, quantity: 1 } });
+        }
+        toast("已加入购物车 " + picks.length + " 道", "ok");
+        setTimeout(() => location.href = "/cart", 700);
+      } catch (e) {
+        if (e.status === 401) { toast("请先登录", "err"); setTimeout(() => location.href = "/login", 700); }
+        else toast(e.message, "err");
+      }
+    };
+
+    document.getElementById("btnSave").onclick = async () => {
+      if (!picks.length) { toast("先选几道菜", "err"); return; }
+      const title = prompt("给这个搭配起个名字：", "我的搭配");
+      if (title === null) return;
+      try {
+        await api("/api/combos", { method: "POST", body: { title: title || "我的搭配", recipe_ids: picks } });
+        toast("搭配已保存到 GitHub", "ok");
+        loadSaved();
+      } catch (e) {
+        if (e.status === 401) { toast("请先登录并在「存储设置」配置令牌", "err"); }
+        else toast(e.message, "err");
+      }
+    };
+
+    document.getElementById("btnClear").onclick = () => {
+      picks = []; savePicks(); renderPicked();
+      document.querySelectorAll('#list input[type=checkbox]').forEach(cb => { cb.checked = false; });
+    };
+
+    async function loadSaved() {
+      try {
+        const arr = await api("/api/combos");
+        if (!arr.length) { savedEl.textContent = "暂无"; return; }
+        savedEl.innerHTML = arr.map(c => `<div style="padding:6px 0;border-bottom:1px dashed var(--border)">
+            <b>${escapeHtml(c.title)}</b> · ${c.items.length} 道
+            <span style="float:right;color:#8a8378">${new Date(c.created_at).toLocaleDateString()}</span></div>`).join("");
+      } catch (e) { savedEl.textContent = "登录后可查看"; }
+    }
+
+    document.getElementById("btnSearch").onclick = () => { kw = document.getElementById("kw").value.trim(); load(true); };
+    document.getElementById("kw").addEventListener("keydown", e => { if (e.key === "Enter") { kw = document.getElementById("kw").value.trim(); load(true); } });
+    btnMore.onclick = () => { page += 1; load(false); };
+
+    loadCats();
+    load(true);
+    renderPicked();
+    loadSaved();
+  </script>
+</body>
+</html>
