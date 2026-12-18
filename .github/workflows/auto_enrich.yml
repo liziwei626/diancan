@@ -2,8 +2,8 @@ name: Auto Enrich
 
 on:
   schedule:
-    # 每 30 分钟自动补全一批（标题/封面/食材/步骤），无需任何用户令牌
-    - cron: "*/30 * * * *"
+    # 每 15 分钟自动补全一批（标题/封面/食材/步骤），无需任何用户令牌
+    - cron: "*/15 * * * *"
   workflow_dispatch:
     inputs:
       limit:
@@ -42,7 +42,7 @@ jobs:
       - name: Auto enrich
         run: |
           set +e
-          python scripts/enrich.py --auto --limit "${{ github.event.inputs.limit || '120' }}"
+          python scripts/enrich.py --auto --limit "${{ github.event.inputs.limit || '250' }}"
           echo "exit=$?"
 
       - name: Commit enriched data
