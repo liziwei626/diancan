@@ -92,15 +92,24 @@
 
     async function testToken(token, owner, repo, branch) {
       const hdr = { Authorization: "Bearer " + token, Accept: "application/vnd.github+json" };
+      const steps = [];
+      // 1. 令牌身份
+      const r0 = await fetch("https://api.github.com/user", { headers: hdr });
+      if (r0.status === 401) throw new Error("① 令牌无效（401）：已过期或被吊销，请重新生成");
+      if (!r0.ok) throw new Error("① 校验身份失败（" + r0.status + "）");
+      const me = await r0.json();
+      steps.push("① 身份：" + me.login);
+      // 2. 仓库可读
       const r = await fetch(`https://api.github.com/repos/${owner}/${repo}`, { headers: hdr });
-      if (r.status === 401) throw new Error("令牌无效或已过期（401），请重新生成");
-      if (r.status === 404) throw new Error("仓库不存在或令牌未包含该仓库（404），请检查 owner/repo 与仓库范围");
-      if (!r.ok) throw new Error("无法访问仓库（" + r.status + "）");
-      // 校验写权限：读取 contents 目录（有写权限才可 PUT）
+      if (r.status === 404) throw new Error("② 仓库不可见（404）：owner/repo 不对，或令牌未勾选该仓库");
+      if (!r.ok) throw new Error("② 读取仓库失败（" + r.status + "）");
+      steps.push("② 仓库：" + owner + "/" + repo);
+      // 3. 分支 + Contents 读
       const r2 = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/data?ref=${encodeURIComponent(branch)}`, { headers: hdr });
-      if (r2.status === 401) throw new Error("令牌无效（401）");
-      if (r2.status === 404) throw new Error("分支 " + branch + " 不存在，或令牌未包含 Contents 权限（404）");
-      if (!r2.ok) throw new Error("读取目录失败（" + r2.status + "）");
+      if (r2.status === 404) throw new Error("③ 分支 " + branch + " 不存在，或令牌缺少 Contents 权限（404）");
+      if (!r2.ok) throw new Error("③ 读取 Contents 失败（" + r2.status + "）");
+      steps.push("③ 分支：" + branch + "，Contents 可读");
+      document.getElementById("status").textContent = steps.join("\n");
       return true;
     }
 

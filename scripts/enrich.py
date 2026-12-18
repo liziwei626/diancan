@@ -36,6 +36,8 @@ log = logging.getLogger("enrich")
 
 INDEX = os.path.join(ROOT, "data", "index.json")
 DETAILS = os.path.join(ROOT, "data", "details.json")
+TITLES = os.path.join(ROOT, "data", "titles.json")
+STATE = os.path.join(ROOT, "data", "details_state.json")
 QUEUE = os.path.join(ROOT, "data", "queue")
 RAW = os.path.join(ROOT, "data", "raw", "xiangha")
 
@@ -143,16 +145,19 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--limit", type=int, default=60)
     ap.add_argument("--ids", default=None)
+    ap.add_argument("--auto", action="store_true", help="后台自动模式：按游标挑未补全条目，无需任何令牌")
     ap.add_argument("--reparse", action="store_true")
     args = ap.parse_args()
 
     index = load(INDEX, [])
     by_id = {x["id"]: x for x in index}
     details = load(DETAILS, {})
+    titles = load(TITLES, {})
+    state = load(STATE, {})
     sess = Session()
     done = 0
 
-    def apply(rid: int, parsed: dict | None, entry: dict | None, fetch_cover: bool) -> bool:
+    def apply(rid: int, parsed: dict | None, fetch_cover: bool) -> bool:
         if not parsed:
             return False
         details[str(rid)] = {
@@ -160,16 +165,19 @@ def main() -> int:
             "steps": parsed["steps"],
             "description": parsed.get("description"),
         }
-        if entry is not None:
-            if not entry.get("title") or entry["title"].startswith("菜谱 #"):
-                entry["title"] = parsed.get("title") or entry.get("title")
-            if not entry.get("img") and parsed.get("cover"):
-                if fetch_cover:
-                    name = download_cover(sess, parsed["cover"], "xiangha", entry.get("source_url", ""))
-                    if name:
-                        entry["img"] = name
-                else:
-                    entry["img"] = parsed["cover"]
+        entry = by_id.get(rid) or {}
+        t = titles.get(str(rid), {})
+        title = parsed.get("title") or t.get("t") or entry.get("title") or f"菜谱 #{rid}"
+        img = t.get("m") or entry.get("img")
+        if not img and parsed.get("cover") and fetch_cover:
+            name = download_cover(sess, parsed["cover"], "xiangha", entry.get("source_url", f"https://www.xiangha.cn/caipu/{rid}.html"))
+            if name:
+                img = name
+        titles[str(rid)] = {
+            "t": title,
+            "m": img or parsed.get("cover"),
+            "c": t.get("c") or entry.get("category") or "其他",
+        }
         return True
 
     if args.reparse:
@@ -178,15 +186,29 @@ def main() -> int:
         for p in files:
             rid = int(os.path.basename(p).split(".")[0])
             html = gzip.open(p, "rt", encoding="utf-8").read()
-            entry = by_id.get(rid)
-            if apply(rid, parse_html(html, entry.get("source_url", "") if entry else ""), entry, False):
+            entry = by_id.get(rid) or {}
+            if apply(rid, parse_html(html, entry.get("source_url", "")), False):
                 done += 1
         save(DETAILS, details)
-        save(INDEX, index)
+        save(TITLES, titles)
         log.info("重解析完成：%d 条", done)
         return 0
 
-    ids = [int(x) for x in args.ids.split(",")] if args.ids else queue_ids(args.limit)
+    # 选目标：显式 ID > 队列 > 自动游标
+    if args.ids:
+        ids = [int(x) for x in args.ids.split(",")]
+    elif args.auto:
+        cursor = int(state.get("cursor_id") or 0)
+        cands = [
+            x["id"] for x in index
+            if str(x["id"]) not in details and x["id"] > cursor
+        ]
+        cands.sort(key=lambda i: (0 if str(i) not in titles else 1, i))
+        ids = cands[: args.limit]
+        log.info("自动模式：游标 %s，候选 %d，本次 %d", cursor, len(cands), len(ids))
+    else:
+        ids = queue_ids(args.limit)
+
     log.info("待补全 %d 条", len(ids))
     for rid in ids[: args.limit]:
         entry = by_id.get(rid)
@@ -200,7 +222,6 @@ def main() -> int:
                 "img": None,
             }
             by_id[rid] = entry
-            index.append(entry)
         html = None
         rp = raw_path(rid)
         if os.path.exists(rp):
@@ -210,17 +231,21 @@ def main() -> int:
             if not html:
                 log.warning("抓取失败 #%s", rid)
                 continue
-            with gzip.open(rp, "wt", encoding="utf-8") as f:
-                f.write(html)
-        if apply(rid, parse_html(html, entry["source_url"]), entry, True):
+            # 自动模式不留存档，避免仓库里堆积大量小文件；队列/手动模式保留以便离线重解析
+            if not args.auto:
+                with gzip.open(rp, "wt", encoding="utf-8") as f:
+                    f.write(html)
+        if apply(rid, parse_html(html, entry["source_url"]), True):
             done += 1
             d = details[str(rid)]
-            log.info("补全 #%s %s（食材%d 步骤%d）", rid, entry["title"], len(d["ingredients"]), len(d["steps"]))
+            log.info("补全 #%s %s（食材%d 步骤%d）", rid, titles[str(rid)]["t"], len(d["ingredients"]), len(d["steps"]))
         drop_queue(rid)
+        state["cursor_id"] = max(int(state.get("cursor_id") or 0), rid)
 
     save(DETAILS, details)
-    save(INDEX, index)
-    log.info("本次补全 %d 条；索引 %d 条，详情 %d 条", done, len(index), len(details))
+    save(TITLES, titles)
+    save(STATE, state)
+    log.info("本次补全 %d 条；详情共 %d 条，标题共 %d 条", done, len(details), len(titles))
     return 0 if done else 2
 
 

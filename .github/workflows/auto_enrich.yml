@@ -1,0 +1,60 @@
+name: Auto Enrich
+
+on:
+  schedule:
+    # 每 30 分钟自动补全一批（标题/封面/食材/步骤），无需任何用户令牌
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "本次补全条数"
+        required: false
+        default: "120"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/auto_enrich.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: enrich-details
+  cancel-in-progress: false
+
+jobs:
+  enrich:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests beautifulsoup4 lxml recipe-scrapers
+
+      - name: Auto enrich
+        run: |
+          set +e
+          python scripts/enrich.py --auto --limit "${{ github.event.inputs.limit || '120' }}"
+          echo "exit=$?"
+
+      - name: Commit enriched data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/details.json data/titles.json data/details_state.json static/images/recipes
+          if git diff --cached --quiet; then
+            echo "没有需要提交的内容"
+          else
+            git commit -m "chore(auto): 自动补全菜谱 $(date -u +%m-%dT%H:%M)"
+            git fetch origin main || true
+            git merge -X ours origin/main -m "merge: 同步远端" || true
+            git push || echo "推送失败，下次继续"
+          fi

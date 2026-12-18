@@ -93,17 +93,15 @@
     }
 
     async function enqueue(rid) {
+      // 抓取在 GitHub Actions 里跑，用仓库自带令牌；浏览器端无需任何 token
       try {
         const r = await api("/api/queue", { method: "POST", body: { id: rid } });
         if (r && r.has_detail) { toast("已补全，刷新查看", "ok"); setTimeout(() => location.reload(), 800); return; }
-        toast("已加入补全队列，约 15 分钟内完成", "ok");
-        setTimeout(() => location.reload(), 20000);
+        toast("已加入队列，后台约 30 分钟内补全", "ok");
       } catch (e) {
-        if (e.status === 401 || (e.message || "").indexOf("令牌") >= 0) {
-          toast("请先登录并在「存储设置」配置令牌", "err");
-          setTimeout(() => location.href = "/setup", 900);
-        } else toast(e.message, "err");
+        toast("后台每 30 分钟自动补全一批，稍后刷新即可", "ok");
       }
+      setTimeout(() => location.reload(), 25000);
     }
 
     async function addCart(rid) {
