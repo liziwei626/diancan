@@ -1,4 +1,9 @@
-"""FastAPI 应用入口。"""
+"""FastAPI 应用入口。
+
+- 静态页面（static/*.html）+ 图片
+- /api/* ：菜谱（文件索引）+ 账号/购物车/订单/搭配（Postgres）
+- 启动时建表、按环境变量种子管理员
+"""
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -9,9 +14,10 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import settings
-from .database import SessionLocal, get_db, init_db
-from .routers import admin, auth, cart, orders, recipes
-from .seed import ensure_dirs, load_seed_recipes, seed_admin
+from .database import SessionLocal, init_db
+from .routers import admin, auth, cart, combos, orders, recipes
+from .recipe_store import store
+from .seed import ensure_dirs, seed_admin
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("recipe_hub")
@@ -24,16 +30,22 @@ async def lifespan(app: FastAPI):
     db = SessionLocal()
     try:
         seed_admin(db)
-        n = load_seed_recipes(db)
-        if n:
-            logger.info("载入示例菜谱 %s 条", n)
     finally:
         db.close()
-    logger.info("应用启动完成 (ENV=%s, DB=%s)", settings.ENV, "sqlite" if settings.is_sqlite() else "postgres")
+    store.load()
+    cats = store.categories()
+    logger.info(
+        "应用启动完成 (ENV=%s, DB=%s) 菜谱索引 %d 条 / 合并 %d 道 / 详情 %d 条",
+        settings.ENV,
+        "sqlite" if settings.is_sqlite() else "postgres",
+        cats["total"],
+        cats["group_count"],
+        cats["detail_count"],
+    )
     yield
 
 
-app = FastAPI(title=settings.APP_NAME, version="1.0.0", lifespan=lifespan)
+app = FastAPI(title=settings.APP_NAME, version="2.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -47,24 +59,35 @@ app.include_router(auth.router)
 app.include_router(recipes.router)
 app.include_router(cart.router)
 app.include_router(orders.router)
+app.include_router(combos.router)
 app.include_router(admin.router)
 
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "app": settings.APP_NAME}
+    return {"status": "ok", "app": settings.APP_NAME, "storage": "postgres" if not settings.is_sqlite() else "sqlite"}
+
+
+@app.get("/api/store/status")
+def store_status():
+    # 正式后端：账号/订单直接可用，前端无需任何令牌
+    return {"configured": True, "backend": True}
 
 
 @app.get("/api/categories")
-def categories(db=Depends(get_db)):
-    from collections import Counter
+def categories():
+    store.load()
+    return store.categories()
 
-    from .models import Recipe
 
-    rows = db.query(Recipe.category).all()
-    c = Counter((r[0] or "其他") for r in rows)
-    items = [{"name": k, "count": v} for k, v in c.most_common()]
-    return {"total": len(rows), "items": items}
+@app.get("/api/queue")
+def queue_hint():
+    return {"queued": True, "note": "后台任务会自动补全菜谱详情"}
+
+
+@app.post("/api/queue")
+def queue_post(payload: dict = None):
+    return {"queued": True, "note": "后台任务会自动补全菜谱详情"}
 
 
 app.mount("/static", StaticFiles(directory=settings.STATIC_DIR), name="static")
@@ -99,6 +122,11 @@ def cart_page():
     return _page("cart.html")
 
 
+@app.get("/combo", include_in_schema=False)
+def combo_page():
+    return _page("combo.html")
+
+
 @app.get("/orders", include_in_schema=False)
 def orders_page():
     return _page("orders.html")
@@ -109,6 +137,7 @@ def admin_orders_page():
     return _page("admin.html")
 
 
-@app.get("/combo", include_in_schema=False)
-def combo_page():
-    return _page("combo.html")
+@app.get("/setup", include_in_schema=False)
+def setup_page():
+    # 兼容旧链接：正式站无需配置令牌
+    return _page("index.html")

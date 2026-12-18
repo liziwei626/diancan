@@ -95,7 +95,10 @@ async function renderNav(active) {
     html += `<a class="link" href="/login">登录</a>`;
     html += `<a class="link" href="/register">注册</a>`;
   }
-  html += `<a class="link" href="/setup" title="配置 GitHub 存储令牌">🔑 存储设置</a>`;
+  // “存储设置”仅在纯静态镜像（注入了 github-store）时出现；正式后端无需令牌
+  if (typeof window.GHStore !== "undefined") {
+    html += `<a class="link" href="/setup" title="配置 GitHub 存储令牌">🔑 存储设置</a>`;
+  }
   nav.innerHTML = html;
   return user;
 }

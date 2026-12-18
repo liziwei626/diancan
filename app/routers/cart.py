@@ -1,16 +1,18 @@
-"""购物车。需要登录。"""
+"""购物车。需要登录。菜谱数据来自文件索引。"""
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..deps import require_user
-from ..models import CartItem, Recipe, User
+from ..models import CartItem, User
+from ..recipe_store import store
 from ..schemas import CartAdd, CartItemOut, CartOut, CartUpdate
 
 router = APIRouter(prefix="/api/cart", tags=["cart"])
 
 
 def _build_cart(db: Session, user_id: int) -> CartOut:
+    store.load()
     rows = (
         db.query(CartItem)
         .filter(CartItem.user_id == user_id)
@@ -19,12 +21,12 @@ def _build_cart(db: Session, user_id: int) -> CartOut:
     )
     items: list[CartItemOut] = []
     for ci in rows:
-        recipe = db.get(Recipe, ci.recipe_id)
+        e = store.by_id.get(ci.recipe_id)
         items.append(
             CartItemOut(
                 recipe_id=ci.recipe_id,
-                title=recipe.title if recipe else "(已下架)",
-                image_url=recipe.image_url() if recipe else None,
+                title=(e.get("title") if e else None) or "(已下架)",
+                image_url=store.image_url(e.get("img")) if e else None,
                 quantity=ci.quantity,
             )
         )
@@ -42,8 +44,8 @@ def add_to_cart(
     db: Session = Depends(get_db),
     user: User = Depends(require_user),
 ):
-    recipe = db.get(Recipe, payload.recipe_id)
-    if not recipe:
+    store.load()
+    if payload.recipe_id not in store.by_id:
         raise HTTPException(status_code=404, detail="菜谱不存在")
 
     item = (

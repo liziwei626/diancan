@@ -2,7 +2,6 @@
 
 用法:
     python -m app.manage create-admin
-    python -m app.manage seed-recipes
     python -m app.manage init-db
 """
 import argparse
@@ -13,7 +12,6 @@ from .config import settings
 from .database import SessionLocal, init_db
 from .models import User
 from .security import hash_password
-from .seed import load_seed_recipes
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("recipe_hub.manage")
@@ -49,17 +47,6 @@ def cmd_create_admin() -> int:
         db.close()
 
 
-def cmd_seed_recipes() -> int:
-    init_db()
-    db = SessionLocal()
-    try:
-        n = load_seed_recipes(db)
-        logger.info("载入示例菜谱 %s 条", n)
-        return 0
-    finally:
-        db.close()
-
-
 def cmd_init_db() -> int:
     init_db()
     logger.info("建表完成")
@@ -70,14 +57,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Recipe Hub 管理命令")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("create-admin", help="按环境变量创建/更新管理员")
-    sub.add_parser("seed-recipes", help="载入示例菜谱")
     sub.add_parser("init-db", help="创建数据库表")
     args = parser.parse_args(argv)
 
     if args.command == "create-admin":
         return cmd_create_admin()
-    if args.command == "seed-recipes":
-        return cmd_seed_recipes()
     if args.command == "init-db":
         return cmd_init_db()
     parser.print_help()

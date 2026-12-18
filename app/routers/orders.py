@@ -4,7 +4,8 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..deps import require_user
-from ..models import CartItem, Order, OrderItem, Recipe, User
+from ..models import CartItem, Order, OrderItem, User
+from ..recipe_store import store
 from ..schemas import OrderItemOut, OrderOut
 
 router = APIRouter(prefix="/api/orders", tags=["orders"])
@@ -30,8 +31,9 @@ def _order_to_out(order: Order) -> OrderOut:
 def create_order(db: Session = Depends(get_db), user: User = Depends(require_user)):
     """把当前购物车结算为一个 pending 订单，并清空购物车。
 
-    订单写入后 notified_at 为 NULL，由 GitHub Actions 的 notify 任务轮询推送。
+    订单写入后 notified_at 为 NULL，由 notify 任务轮询推送给管理员。
     """
+    store.load()
     cart_rows = db.query(CartItem).filter(CartItem.user_id == user.id).all()
     if not cart_rows:
         raise HTTPException(status_code=400, detail="购物车是空的")
@@ -41,12 +43,12 @@ def create_order(db: Session = Depends(get_db), user: User = Depends(require_use
     db.flush()
 
     for ci in cart_rows:
-        recipe = db.get(Recipe, ci.recipe_id)
+        e = store.by_id.get(ci.recipe_id)
         db.add(
             OrderItem(
                 order_id=order.id,
                 recipe_id=ci.recipe_id,
-                recipe_title=recipe.title if recipe else None,
+                recipe_title=(e.get("title") if e else None),
                 quantity=ci.quantity,
             )
         )

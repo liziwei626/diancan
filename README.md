@@ -231,3 +231,34 @@ python scripts/enrich.py --limit 60
 - **标题批量补全**：`scripts/fill_titles.py` 只写 `data/titles.json`（id→标题/封面/分类）与
   `data/index/backfill_state.json`（翻页游标），不再重写 30MB 的 index.json；
   `backfill_titles.yml` 每 4 小时跑 1500 页（并发 4），构建时合并进索引
+
+---
+
+## 十七、正式版：FastAPI 后端部署到 Render（主站）
+
+> 当前仓库内已有两套形态：**Pages 静态浏览镜像**（只读，无需账号）+ **FastAPI 正式站**（完整功能）。
+> 正式站上没有"存储设置"、不需要任何令牌：登录/购物车/订单/搭配全部走服务端 + Postgres。
+
+### 一次性部署步骤（约 5 分钟）
+
+1. **Neon 数据库**（免费）：打开 [neon.tech](https://neon.tech) → 用 GitHub 登录 → New Project → 复制 Connection String（形如 `postgresql://...?sslmode=require`）
+2. **Render**（免费）：打开 [render.com](https://render.com) → 用 GitHub 登录 → New → **Blueprint** → 选择 `diancan` 仓库 → Apply
+   （会自动读取 `render.yaml` 创建 Web Service，Start 命令 / 健康检查 / 环境变量骨架都配好了）
+3. 在该 Service 的 **Environment** 里补 4 个变量后 Save：
+   - `DATABASE_URL` = Neon 连接串
+   - `ADMIN_USERNAME` / `ADMIN_EMAIL` / `ADMIN_PASSWORD`（首次启动且 users 表为空时自动建管理员）
+4. 部署完成后打开 `https://recipe-hub-xxxx.onrender.com`（Render 会显示你的域名）：
+   - 注册账号 → 浏览 20 万索引 → 加购 → 下单
+   - 用管理员账号登录 → `/admin/orders` 确认/取消订单
+5. **管理员通知**（可选）：GitHub 仓库 Secrets 里加
+   - `NOTIFY_API_URL` = 你的 Render 域名
+   - `ADMIN_USERNAME` / `ADMIN_PASSWORD`（notify 任务用它登录后端拉订单）
+   - `NOTIFY_CHANNEL=wecom` + 企业微信三元组（或 QQ 机器人）
+   → `notify.yml` 每 10 分钟把 pending 订单推给你（幂等，不重复）
+6. **自动部署**：Render Blueprint 默认开启 Auto-Deploy，push 到 main 即自动发布；无需再配 Deploy Hook
+
+### 说明
+- 免费版闲置 15 分钟会休眠，首次访问约 30~60 秒唤醒；数据库（Neon）不受影响
+- 菜谱索引（20 万条）在启动时载入内存（实测 189MB / 0.9s），免费实例 512MB 够用
+- `/api/health` 为健康检查；`/api/store/status` 返回 `{"configured":true}`（前端据此不显示存储设置）
+- Pages 镜像继续可用：只读浏览/搜索/做法合并/搭配清单；涉及账号的写操作请用正式站
