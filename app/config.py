@@ -64,10 +64,19 @@ class Settings:
     WECOM_API_BASE: str = os.getenv("WECOM_API_BASE", "https://qyapi.weixin.qq.com")
 
     def database_url_normalized(self) -> str:
-        """把 Render/Heroku 风格的 postgres:// 归一化为 SQLAlchemy 可识别的 postgresql://。"""
+        """归一化 Neon/Render/Heroku 连接串：
+        - postgres:// → postgresql://
+        - 剥掉 psycopg2 不支持的参数（channel_binding 等）
+        """
+        from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
         url = self.DATABASE_URL
         if url.startswith("postgres://"):
             url = "postgresql://" + url[len("postgres://"):]
+        parts = urlsplit(url)
+        if parts.scheme.startswith("postgres"):
+            keep = [(k, v) for k, v in parse_qsl(parts.query) if k != "channel_binding"]
+            url = urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(keep), parts.fragment))
         return url
 
     def is_sqlite(self) -> bool:
