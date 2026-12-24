@@ -1,0 +1,44 @@
+name: Issue Backend
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: issue-backend
+  cancel-in-progress: false
+
+jobs:
+  handle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Handle issue command
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ADMIN_USERNAME: ${{ secrets.ADMIN_USERNAME }}
+        run: python scripts/gh_backend.py --issue-number ${{ github.event.issue.number }}
+
+      - name: Commit data changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/store data/queue 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "无数据变更"
+          else
+            git commit -m "chore(issue): backend #${{ github.event.issue.number }}"
+            git fetch origin main || true
+            git merge -X ours origin/main -m "merge: 同步远端" || true
+            git push || echo "推送失败"
+          fi

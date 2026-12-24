@@ -1,0 +1,9 @@
+{
+  "username": "testuser1",
+  "email": "t1@example.com",
+  "salt": "7964377de88e463aa28a3f20f5dd0cc0",
+  "hash": "1972a62c4cf97f774147c14a48489ce75bf859b65bc72899e5fc6d92a64cb504",
+  "iterations": 150000,
+  "role": "user",
+  "created_at": "2026-12-24T12:59:10+00:00"
+}

@@ -1,0 +1,17 @@
+{
+  "id": 1798117222825,
+  "username": "testuser1",
+  "title": "周末餐",
+  "items": [
+    {
+      "recipe_id": 1
+    },
+    {
+      "recipe_id": 3
+    },
+    {
+      "recipe_id": 5
+    }
+  ],
+  "created_at": "2026-12-24T13:00:22+00:00"
+}
