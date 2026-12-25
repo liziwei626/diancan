@@ -1,57 +1,32 @@
-/* GitHub 存储层（真实数据持久化到 GitHub 仓库）
+/* GitHub-only 存储层（零令牌、零服务器）
  *
- * 设计：
- *   - 菜谱数据：直接读静态文件 data/recipes.json（Actions 爬虫产出）
- *   - 用户 / 订单：通过 GitHub Contents API 读写真实文件
- *       data/store/users/<username>.json    用户账号（PBKDF2 密码哈希）
- *       data/store/orders/<orderId>.json    订单
- *   - 购物车：localStorage（临时态，下单时一次性写入 GitHub）
+ * 读：静态文件（GitHub Pages 同源直读）
+ *     data/index/manifest.json + data/index/shard-XXX.json   菜谱索引分片（20 万条）
+ *     data/details.json                                      食材/步骤详情
+ *     data/variants.json                                     同名多做法分组
+ *     data/store/db.json                                     用户 / 订单 / 搭配汇总
  *
- * 需要在 /setup 页面填入 Fine-grained PAT（仅本仓库 Contents: Read and write）。
- * 令牌仅保存在当前浏览器 localStorage，不上传任何第三方。
+ * 写：提交一个预填好的 GitHub Issue（网页只负责打开新建 Issue 页面）
+ *     Issues → Actions（scripts/gh_backend.py）→ 写回 data/store/* → 回评论并关闭
+ *     用户只需有 GitHub 账号，不需要任何 PAT / token
+ *
+ * 密码：浏览器本地 PBKDF2-SHA256(150000) 计算 salt/hash，明文密码不离开页面，
+ *       登录时读 db.json 里的 hash 本地校验。
  */
 (function () {
   "use strict";
 
-  var API = "https://api.github.com";
+  var CFG = { owner: "liziwei626", repo: "diancan", branch: "main" };
   var realFetch = window.fetch ? window.fetch.bind(window) : null;
 
-  // ---------------- 配置 ----------------
-  function cfg() {
-    try {
-      return JSON.parse(localStorage.getItem("gh_store") || "null");
-    } catch (e) {
-      return null;
-    }
-  }
-  function saveCfg(obj) {
-    localStorage.setItem("gh_store", JSON.stringify(obj));
-  }
   window.GHStore = {
-    get: cfg,
-    set: function (owner, repo, branch, token) {
-      saveCfg({ owner: owner, repo: repo, branch: branch || "main", token: token });
-    },
-    clear: function () {
-      localStorage.removeItem("gh_store");
+    config: CFG,
+    repoUrl: function () {
+      return "https://github.com/" + CFG.owner + "/" + CFG.repo;
     },
   };
 
-  function ready() {
-    var c = cfg();
-    return !!(c && c.owner && c.repo && c.token);
-  }
-  function encPath(p) {
-    return p.split("/").map(encodeURIComponent).join("/");
-  }
-
   // ---------------- 基础工具 ----------------
-  function b64encodeUtf8(str) {
-    var bytes = new TextEncoder().encode(str);
-    var bin = "";
-    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-    return btoa(bin);
-  }
   function b64decodeUtf8(b64) {
     var bin = atob(b64.replace(/\s/g, ""));
     var bytes = new Uint8Array(bin.length);
@@ -85,59 +60,46 @@
     crypto.getRandomValues(b);
     return bytesToHex(b);
   }
-  function nowISO() { return new Date().toISOString(); }
 
-  // ---------------- GitHub Contents API ----------------
-  async function ghFetch(path, init) {
-    var c = cfg();
-    var headers = {
-      Authorization: "Bearer " + c.token,
-      Accept: "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2022-11-28",
-    };
-    if (init && init.headers) Object.assign(headers, init.headers);
-    var url = API + "/repos/" + c.owner + "/" + c.repo + path;
-    var r = await realFetch(url, Object.assign({}, init, { headers: headers }));
-    return r;
-  }
-
-  async function readFile(path) {
-    var c = cfg();
-    var r = await ghFetch("/contents/" + encPath(path) + "?ref=" + encodeURIComponent(c.branch));
-    if (r.status === 404) return null;
-    if (!r.ok) throw new Error("读取失败 " + r.status + " " + (await r.text()));
-    var j = await r.json();
-    return { sha: j.sha, data: JSON.parse(b64decodeUtf8(j.content)) };
-  }
-
-  async function writeFile(path, data, message, retry) {
-    var c = cfg();
-    retry = retry === undefined ? 2 : retry;
-    var existing = await readFile(path);
-    var body = {
-      message: message,
-      content: b64encodeUtf8(JSON.stringify(data, null, 2)),
-      branch: c.branch,
-    };
-    if (existing) body.sha = existing.sha;
-    var r = await ghFetch("/contents/" + encPath(path), {
-      method: "PUT",
-      body: JSON.stringify(body),
-    });
-    if (r.status === 409 && retry > 0) {
-      return writeFile(path, data, message, retry - 1); // 并发冲突重试
+  // ---------------- 写入入口：预填 GitHub Issue ----------------
+  function newIssueUrl(title, bodyObj) {
+    var url = "https://github.com/" + CFG.owner + "/" + CFG.repo + "/issues/new?title=" +
+      encodeURIComponent(title);
+    if (bodyObj) {
+      // Issue body 就是纯 JSON（Actions 里的 gh_backend.py 直接解析它）
+      url += "&body=" + encodeURIComponent(JSON.stringify(bodyObj, null, 2));
     }
-    if (!r.ok) throw new Error("写入失败 " + r.status + " " + (await r.text()));
-    return true;
+    return url;
   }
 
-  async function listDir(path) {
-    var c = cfg();
-    var r = await ghFetch("/contents/" + encPath(path) + "?ref=" + encodeURIComponent(c.branch));
-    if (r.status === 404) return [];
-    if (!r.ok) throw new Error("列目录失败 " + r.status);
-    var j = await r.json();
-    return Array.isArray(j) ? j : [];
+  // ---------------- 读 data/store/db.json（直读 GitHub raw，绕开 Pages 构建延迟） ----------------
+  var RAW_BASE = "https://raw.githubusercontent.com/" + CFG.owner + "/" + CFG.repo + "/" + CFG.branch + "/";
+  var DB = null;
+  var DB_PROMISE = null;
+  async function loadDb(force) {
+    if (DB && !force) return DB;
+    if (!DB_PROMISE || force) {
+      DB_PROMISE = (async function () {
+        try {
+          var r = await realFetch(RAW_BASE + "data/store/db.json?t=" + Date.now(), { cache: "no-store" });
+          if (!r.ok) {
+            r = await realFetch("data/store/db.json?t=" + Date.now(), { cache: "no-store" });
+          }
+          if (r.ok) {
+            DB = await r.json();
+          } else {
+            DB = { users: {}, orders: {}, combos: {} };
+          }
+        } catch (e) {
+          DB = { users: {}, orders: {}, combos: {} };
+        }
+        if (!DB.users) DB.users = {};
+        if (!DB.orders) DB.orders = {};
+        if (!DB.combos) DB.combos = {};
+        return DB;
+      })();
+    }
+    return DB_PROMISE;
   }
 
   // ---------------- 会话 / 购物车（本地） ----------------
@@ -263,20 +225,6 @@
     return DETAILS_PROMISE;
   }
 
-  function summary(entry, details) {
-    var d = details && (details[entry.id] || details[String(entry.id)]);
-    var has = !!d || entry.has_detail === true;
-    return {
-      id: entry.id,
-      title: entry.title,
-      source: entry.source || "xiangha",
-      category: entry.category || "其他",
-      source_url: entry.source_url,
-      image_url: entry.img || entry.image_url || null,
-      has_detail: has,
-    };
-  }
-
   function withDetail(entry, details) {
     var d = details && (details[entry.id] || details[String(entry.id)]);
     return {
@@ -307,28 +255,20 @@
   }
   function result(status, detail) { return { __status: status, __body: { detail: detail } }; }
   function ok(body, status) { return { __status: status || 200, __body: body }; }
-  function needsToken() { return result(401, "请先在 /setup 页面配置 GitHub 存储令牌"); }
 
   // ---------------- 路由处理 ----------------
   async function handle(method, path, query, body) {
     var m;
 
     if (path === "/api/health") {
-      return ok({ status: "ok", app: "菜谱小站", storage: ready() ? "github" : "unconfigured" });
+      return ok({ status: "ok", app: "菜谱小站", storage: "github-pages+issues" });
     }
 
-    // ---- 配置状态 ----
     if (path === "/api/store/status") {
-      var c = cfg();
-      return ok({
-        configured: ready(),
-        owner: c ? c.owner : null,
-        repo: c ? c.repo : null,
-        branch: c ? c.branch : null,
-      });
+      return ok({ configured: true, mode: "issues", owner: CFG.owner, repo: CFG.repo, branch: CFG.branch });
     }
 
-    // ---- 分类统计（无需令牌；优先用 manifest，瞬时返回） ----
+    // ---- 分类统计 ----
     var R = await recipes();
     if (path === "/api/categories" && method === "GET") {
       if (MANIFEST) {
@@ -342,14 +282,19 @@
       }
       var Dm = await ensureDetails();
       var counter = {};
+      var gseen = {};
+      var gc = 0;
       R.forEach(function (r) {
         var c = r.category || "其他";
         counter[c] = (counter[c] || 0) + 1;
+        if (!r.title || r.title.indexOf("菜谱 #") === 0) return;
+        var gk = r.g || ("id" + r.id);
+        if (!gseen[gk]) { gseen[gk] = 1; gc++; }
       });
       var arr = Object.keys(counter).map(function (k) {
         return { name: k, count: counter[k] };
       }).sort(function (a, b) { return b.count - a.count; });
-      return ok({ total: R.length, detail_count: Object.keys(Dm).length, items: arr });
+      return ok({ total: R.length, group_count: gc, titled_count: gc, detail_count: Object.keys(Dm).length, items: arr });
     }
 
     if (path === "/api/recipes" && method === "GET") {
@@ -453,63 +398,60 @@
       return ok(out);
     }
 
-    // ---- 以下均需存储令牌 ----
-    if (!ready()) return needsToken();
-
-    // ---- 认证 ----
+    // ---- 认证（读 db.json 本地校验；注册 = 提交 GitHub Issue） ----
     if (path === "/api/auth/me" && method === "GET") {
       return ok(session());
     }
     if (path === "/api/auth/register" && method === "POST") {
       var uname = String(body.username || "").trim();
+      var email = String(body.email || "").trim();
       if (uname.length < 3) return result(400, "用户名至少 3 个字符");
       if (String(body.password || "").length < 8) return result(400, "密码至少 8 个字符");
       if (!/^[\w\u4e00-\u9fa5.-]{3,64}$/.test(uname)) return result(400, "用户名含非法字符");
-      var upath = "data/store/users/" + uname.toLowerCase() + ".json";
-      var exists = await readFile(upath);
-      if (exists) return result(400, "用户名已被占用");
-
-      // 邮箱唯一性：扫描已有用户
-      var userFiles = await listDir("data/store/users");
-      for (var i = 0; i < userFiles.length; i++) {
-        var uf = await readFile("data/store/users/" + userFiles[i].name);
-        if (uf && uf.data.email === body.email) return result(400, "邮箱已被占用");
+      var db = await loadDb();
+      var low = uname.toLowerCase();
+      if (db.users[low]) return result(400, "用户名已被占用");
+      for (var uk in db.users) {
+        if (String(db.users[uk].email || "").toLowerCase() === email.toLowerCase()) {
+          return result(400, "邮箱已被占用");
+        }
       }
-
       var salt = randHex(16);
       var hash = await pbkdf2(body.password, salt);
-      var user = {
-        username: uname,
-        email: body.email,
+      var issueUrl = newIssueUrl("[注册] " + uname, {
+        email: email || (uname + "@users.noreply.github.com"),
         salt: salt,
         hash: hash,
         iterations: 150000,
+      });
+      return ok({
+        username: uname,
+        email: email,
         role: "user",
-        created_at: nowISO(),
-      };
-      await writeFile(upath, user, "feat(user): register " + uname);
-      var pub = { username: uname, email: body.email, role: "user", created_at: user.created_at };
-      setSession(pub);
-      return ok(pub, 201);
+        pending: true,
+        issue_url: issueUrl,
+      }, 201);
     }
     if (path === "/api/auth/login" && method === "POST") {
       var idf = String(body.username || "").trim();
       if (!idf) return result(400, "请输入用户名");
-      var lp = "data/store/users/" + idf.toLowerCase() + ".json";
-      var uf2 = await readFile(lp);
-      if (!uf2) {
-        // 允许用邮箱登录：扫描
-        var ufiles = await listDir("data/store/users");
-        for (var k = 0; k < ufiles.length; k++) {
-          var cand = await readFile("data/store/users/" + ufiles[k].name);
-          if (cand && cand.data.email === idf) { uf2 = cand; break; }
+      var db2 = await loadDb(true);
+      var rec = db2.users[idf.toLowerCase()] || null;
+      if (!rec) {
+        for (var uk2 in db2.users) {
+          if (String(db2.users[uk2].email || "").toLowerCase() === idf.toLowerCase()) {
+            rec = db2.users[uk2];
+            break;
+          }
         }
       }
-      if (!uf2) return result(401, "用户名或密码错误");
-      var u = uf2.data;
-      var calc = await pbkdf2(body.password || "", u.salt, u.iterations || 150000);
-      if (calc !== u.hash) return result(401, "用户名或密码错误");
-      var pub2 = { username: u.username, email: u.email, role: u.role || "user", created_at: u.created_at };
+      if (!rec) return result(401, "用户名或密码错误（若刚注册，请等 Actions 处理完 Issue 后再试）");
+      var calc = await pbkdf2(body.password || "", rec.salt, rec.iterations || 150000);
+      if (calc !== rec.hash) return result(401, "用户名或密码错误");
+      var pub2 = {
+        username: rec.username, email: rec.email, role: rec.role || "user",
+        created_at: rec.created_at,
+      };
       setSession(pub2);
       return ok(pub2);
     }
@@ -527,12 +469,12 @@
       var missing = Object.keys(cart).some(function (id) { return !findRecipe(R, Number(id)); });
       if (missing) await ensureAll();
 
-      function cartOut() {
-        var items = [];
+      var cartOut = function () {
+        var citems = [];
         var total = 0;
         Object.keys(cart).sort(function (a, b) { return Number(a) - Number(b); }).forEach(function (id) {
           var r = findRecipe(R, Number(id));
-          items.push({
+          citems.push({
             recipe_id: Number(id),
             title: r ? r.title : "(已下架)",
             image_url: r ? r.image_url : null,
@@ -540,14 +482,14 @@
           });
           total += cart[id];
         });
-        return { items: items, total_quantity: total };
-      }
+        return { items: citems, total_quantity: total };
+      };
 
       if (path === "/api/cart" && method === "GET") return ok(cartOut());
       if (path === "/api/cart" && method === "POST") {
-        var rid = Number(body.recipe_id);
-        if (!findRecipe(R, rid)) return result(404, "菜谱不存在");
-        cart[rid] = Math.min(99, (cart[rid] || 0) + Math.max(1, Number(body.quantity) || 1));
+        var crid = Number(body.recipe_id);
+        if (!findRecipe(R, crid)) return result(404, "菜谱不存在");
+        cart[crid] = Math.min(99, (cart[crid] || 0) + Math.max(1, Number(body.quantity) || 1));
         setCart(cart);
         return ok(cartOut());
       }
@@ -567,7 +509,7 @@
       }
     }
 
-    // ---- 订单（写入 GitHub） ----
+    // ---- 订单（读 db.json；下单 = 提交 GitHub Issue） ----
     if (path.indexOf("/api/orders") === 0) {
       if (!me) return result(401, "请先登录");
 
@@ -575,66 +517,48 @@
         var cart2 = getCart();
         var ids = Object.keys(cart2);
         if (!ids.length) return result(400, "购物车是空的");
-        var items = ids.map(function (id) {
+        var oitems = ids.map(function (id) {
           var r0 = findRecipe(R, Number(id));
           return { recipe_id: Number(id), recipe_title: r0 ? r0.title : null, quantity: cart2[id] };
         });
-        var oid = Date.now();
-        var order = {
-          id: oid,
+        var issueUrl2 = newIssueUrl("[下单] " + me.username, { items: oitems });
+        setCart({});
+        return ok({
+          id: null,
           username: me.username,
           status: "pending",
-          created_at: nowISO(),
-          notified_at: null,
-          items: items,
-        };
-        await writeFile("data/store/orders/" + oid + ".json", order, "feat(order): #" + oid + " by " + me.username);
-        setCart({});
-        return ok(order, 201);
+          items: oitems,
+          pending: true,
+          issue_url: issueUrl2,
+        }, 201);
       }
 
-      // 读取所有订单（目录列举 + 并行取内容）
-      async function allOrders() {
-        var files = await listDir("data/store/orders");
-        var jsonFiles = files.filter(function (f) { return /\.json$/.test(f.name); });
-        var loaded = await Promise.all(jsonFiles.map(function (f) {
-          return readFile("data/store/orders/" + f.name).catch(function () { return null; });
-        }));
-        return loaded.filter(Boolean).map(function (x) { return x.data; });
-      }
+      var db3 = await loadDb(true);
+      var all = Object.keys(db3.orders).map(function (k) { return db3.orders[k]; });
 
       if (path === "/api/orders" && method === "GET") {
-        var all = await allOrders();
         var mine = all.filter(function (o) { return o.username === me.username; })
           .sort(function (a, b) { return b.id - a.id; });
         return ok(mine);
       }
       m = path.match(/^\/api\/orders\/(\d+)$/);
       if (m && method === "GET") {
-        var f = await readFile("data/store/orders/" + m[1] + ".json");
-        if (!f || f.data.username !== me.username) return result(404, "订单不存在");
-        return ok(f.data);
+        var o1 = db3.orders[m[1]];
+        if (!o1 || o1.username !== me.username) return result(404, "订单不存在");
+        return ok(o1);
       }
     }
 
-    // ---- 管理员 ----
+    // ---- 管理员（读 db.json；确认/取消 = 提交 GitHub Issue，仅仓库管理员账号有效） ----
     if (path.indexOf("/api/admin") === 0) {
       if (!me) return result(401, "请先登录");
       if (me.role !== "admin") return result(403, "需要管理员权限");
 
-      async function allOrders2() {
-        var files = await listDir("data/store/orders");
-        var jsonFiles = files.filter(function (f) { return /\.json$/.test(f.name); });
-        var loaded = await Promise.all(jsonFiles.map(function (f) {
-          return readFile("data/store/orders/" + f.name).catch(function () { return null; });
-        }));
-        return loaded.filter(Boolean).map(function (x) { return x.data; });
-      }
-
       if (path === "/api/admin/orders" && method === "GET") {
         var st = query.get("status") || "";
-        var all2 = await allOrders2();
-        var filtered = all2.filter(function (o) { return !st || o.status === st; })
+        var db4 = await loadDb(true);
+        var filtered = Object.keys(db4.orders).map(function (k) { return db4.orders[k]; })
+          .filter(function (o) { return !st || o.status === st; })
           .sort(function (a, b) { return b.id - a.id; })
           .map(function (o) {
             return {
@@ -648,79 +572,62 @@
       if (m && method === "PATCH") {
         var valid = ["pending", "confirmed", "cancelled"];
         if (valid.indexOf(body.status) < 0) return result(400, "无效的订单状态");
-        var op = "data/store/orders/" + m[1] + ".json";
-        var of = await readFile(op);
-        if (!of) return result(404, "订单不存在");
-        of.data.status = body.status;
-        await writeFile(op, of.data, "chore(order): #" + m[1] + " -> " + body.status);
-        return ok(of.data);
+        var verb = body.status === "confirmed" ? "确认订单" : (body.status === "cancelled" ? "取消订单" : "重置订单");
+        return ok({
+          id: Number(m[1]),
+          status: body.status,
+          pending: true,
+          issue_url: newIssueUrl("[" + verb + "] " + m[1], null),
+        });
       }
     }
 
-    // ---- 按需补全队列（写入 data/queue/<id>.json，由 enrich.yml 处理） ----
+    // ---- 按需补全队列（提交 Issue [补全] id，Actions 写入 data/queue） ----
     if (path === "/api/queue" && method === "POST") {
-      if (!ready()) return needsToken();
       var qid = Number(body.id);
       if (!qid) return result(400, "缺少菜谱ID");
       var qitem = findRecipe(R, qid);
       if (!qitem) return result(404, "菜谱不存在");
       if (qitem.has_detail) return ok({ queued: false, has_detail: true });
-      await writeFile(
-        "data/queue/" + qid + ".json",
-        { id: qid, title: qitem.title, source_url: qitem.source_url, requested_by: (session() || {}).username || "guest", created_at: nowISO() },
-        "feat(queue): 请求补全 #" + qid
-      );
-      return ok({ queued: true, has_detail: false });
+      return ok({
+        queued: true,
+        has_detail: false,
+        issue_url: newIssueUrl("[补全] " + qid, null),
+      });
     }
 
-    // ---- 自由搭配（套餐） ----
+    // ---- 自由搭配（读 db.json；保存 = 提交 GitHub Issue） ----
     if (path.indexOf("/api/combos") === 0) {
       if (!me) return result(401, "请先登录");
 
-      async function allCombos() {
-        var files = await listDir("data/store/combos");
-        var js = files.filter(function (f) { return /\.json$/.test(f.name); });
-        var loaded = await Promise.all(js.map(function (f) {
-          return readFile("data/store/combos/" + f.name).catch(function () { return null; });
-        }));
-        return loaded.filter(Boolean).map(function (x) { return x.data; });
-      }
-
       if (path === "/api/combos" && method === "GET") {
-        var mine = (await allCombos())
+        var db5 = await loadDb(true);
+        var cmine = Object.keys(db5.combos).map(function (k) { return db5.combos[k]; })
           .filter(function (c) { return c.username === me.username; })
           .sort(function (a, b) { return b.id - a.id; });
-        return ok(mine);
+        return ok(cmine);
       }
       if (path === "/api/combos" && method === "POST") {
-        var ids = body.recipe_ids || [];
-        if (!ids.length) return result(400, "请至少选择一道菜");
-        var items = ids.map(function (id) {
+        var cids = body.recipe_ids || [];
+        if (!cids.length) return result(400, "请至少选择一道菜");
+        var citems2 = cids.map(function (id) {
           var r = findRecipe(R, Number(id));
-          return { recipe_id: Number(id), title: r ? r.title : null, category: r ? r.category : null };
+          return { recipe_id: Number(id), title: r ? r.title : null };
         });
-        var cid = Date.now();
-        var combo = {
-          id: cid,
+        return ok({
+          id: null,
           username: me.username,
           title: String(body.title || "我的搭配"),
-          items: items,
-          created_at: nowISO(),
-        };
-        await writeFile("data/store/combos/" + cid + ".json", combo, "feat(combo): #" + cid + " by " + me.username);
-        return ok(combo, 201);
+          items: citems2,
+          pending: true,
+          issue_url: newIssueUrl("[保存搭配] " + me.username, {
+            title: String(body.title || "我的搭配"), items: citems2,
+          }),
+        }, 201);
       }
       m = path.match(/^\/api\/combos\/(\d+)$/);
       if (m && method === "DELETE") {
-        var f = await readFile("data/store/combos/" + m[1] + ".json");
-        if (!f || f.data.username !== me.username) return result(404, "搭配不存在");
-        // 用空内容覆盖删除
-        var c2 = cfg();
-        await ghFetch("/contents/data/store/combos/" + m[1] + ".json", {
-          method: "DELETE",
-          body: JSON.stringify({ message: "chore(combo): delete #" + m[1], sha: f.sha, branch: c2.branch }),
-        });
-        return ok({ detail: "已删除" });
+        return ok({ pending: true, detail: "删除搭配请在 GitHub 仓库 data/store/combos 删除对应文件" });
       }
     }
 

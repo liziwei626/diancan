@@ -1,0 +1,63 @@
+name: Issue Backend
+
+on:
+  issues:
+    types: [opened]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: "手动重跑某个 Issue 编号"
+        required: true
+        default: "1"
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: issue-backend
+  cancel-in-progress: false
+
+jobs:
+  handle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Handle issue command
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ADMIN_USERNAME: ${{ secrets.ADMIN_USERNAME }}
+        run: |
+          python scripts/gh_backend.py \
+            --issue-number "${{ github.event.issue.number || github.event.inputs.issue }}" \
+            --reply-file /tmp/reply.txt
+
+      - name: Commit data changes
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/store data/queue 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "无数据变更"
+          else
+            git commit -m "chore(issue): backend #${{ github.event.issue.number || github.event.inputs.issue }}"
+            git fetch origin main || true
+            git merge -X ours origin/main -m "merge: 同步远端" || true
+            git push || echo "推送失败"
+          fi
+
+      - name: Reply on issue
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python scripts/gh_backend.py \
+            --finish-issue "${{ github.event.issue.number || github.event.inputs.issue }}" \
+            --reply-file /tmp/reply.txt

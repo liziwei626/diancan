@@ -1,8 +1,11 @@
-name: Deploy Static Demo (GitHub Pages)
+name: Deploy GitHub Pages
 
 on:
   push:
     branches: [main]
+  schedule:
+    # Actions 自动提交的数据（爬虫/补全/Issue 后端）不会触发 push 事件，用定时重建兜底
+    - cron: "0 */6 * * *"
   workflow_dispatch:
 
 permissions:
@@ -22,7 +25,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Build static demo site
+      - name: Build static site
         run: python scripts/build_static_site.py --out site
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

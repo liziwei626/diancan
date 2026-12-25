@@ -17,12 +17,15 @@
         <button data-status="confirmed">已确认</button>
         <button data-status="cancelled">已取消</button>
       </div>
+      <button class="btn ghost" id="btnRefresh">刷新</button>
     </div>
+    <div id="pending" class="issue-notice" style="display:none"></div>
     <div id="wrap"><div class="empty">加载中…</div></div>
   </main>
   <script src="/static/js/app.js"></script>
   <script>
     const wrap = document.getElementById("wrap");
+    const pending = document.getElementById("pending");
     const STATUS = { pending: "待确认", confirmed: "已确认", cancelled: "已取消" };
     let current = "";
 
@@ -35,13 +38,13 @@
         wrap.innerHTML = orders.map(o => row(o)).join("");
       } catch (e) {
         if (e.status === 401) { location.href = "/login"; return; }
-        if (e.status === 403) { wrap.innerHTML = '<div class="empty">需要管理员权限</div>'; return; }
+        if (e.status === 403) { wrap.innerHTML = '<div class="empty">需要管理员权限（请用 liziwei626 账号登录）</div>'; return; }
         wrap.innerHTML = `<div class="empty">加载失败：${escapeHtml(e.message)}</div>`;
       }
     }
 
     function row(o) {
-      const items = o.items.map(i => `<li>${escapeHtml(i.recipe_title || ("菜谱#" + i.recipe_id))} × ${i.quantity}</li>`).join("");
+      const items = o.items.map(i => `<li>${escapeHtml(i.recipe_title || i.title || ("菜谱#" + i.recipe_id))} × ${i.quantity}</li>`).join("");
       const actions = o.status === "pending"
         ? `<button class="btn sm ok" onclick="setStatus(${o.id},'confirmed')">确认</button>
            <button class="btn sm danger" onclick="setStatus(${o.id},'cancelled')">取消</button>`
@@ -61,9 +64,11 @@
 
     async function setStatus(id, status) {
       try {
-        await api(`/api/admin/orders/${id}/status`, { method: "PATCH", body: { status } });
-        toast("已更新为 " + STATUS[status], "ok");
-        load();
+        const r = await api(`/api/admin/orders/${id}/status`, { method: "PATCH", body: { status } });
+        pending.style.display = "flex";
+        pending.innerHTML = `<span class="grow">将订单 #${id} 标记为「${STATUS[status]}」，需要你（管理员 GitHub 账号）提交一个 Issue 确认。</span>
+          <a class="btn sm" target="_blank" rel="noopener" href="${escapeHtml(r.issue_url)}">前往 GitHub 提交</a>`;
+        toast("已生成处理申请", "ok");
       } catch (e) { toast(e.message, "err"); }
     }
 
@@ -75,6 +80,7 @@
         load();
       };
     });
+    document.getElementById("btnRefresh").onclick = load;
 
     load();
   </script>

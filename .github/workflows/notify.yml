@@ -29,9 +29,6 @@ jobs:
 
       - name: Notify pending orders
         env:
-          NOTIFY_API_URL: ${{ secrets.NOTIFY_API_URL }}
-          ADMIN_USERNAME: ${{ secrets.ADMIN_USERNAME }}
-          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
           NOTIFY_CHANNEL: ${{ secrets.NOTIFY_CHANNEL }}
           QQ_BOT_APPID: ${{ secrets.QQ_BOT_APPID }}
           QQ_BOT_SECRET: ${{ secrets.QQ_BOT_SECRET }}
@@ -47,21 +44,16 @@ jobs:
           if [ "$code" = "2" ]; then echo "部分订单通知失败，下次重试"; exit 0; fi
           exit $code
 
-      - name: Commit notified state (file mode only)
+      - name: Commit notified state
         run: |
-          if [ -n "$NOTIFY_API_URL" ]; then
-            echo "API 模式：通知状态已写回后端数据库，无需提交文件"
-            exit 0
-          fi
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/store/orders
+          git add data/store/orders data/store/db.json
           if git diff --cached --quiet; then
             echo "没有订单状态变化"
           else
             git commit -m "chore(order): 标记已通知订单"
-            git pull --rebase origin main || true
+            git fetch origin main || true
+            git merge -X ours origin/main -m "merge: 同步远端" || true
             git push || echo "推送失败（可能有并发提交）"
           fi
-        env:
-          NOTIFY_API_URL: ${{ secrets.NOTIFY_API_URL }}

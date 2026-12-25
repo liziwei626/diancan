@@ -40,6 +40,7 @@
           <button class="btn ghost" id="btnSave">保存搭配</button>
           <button class="btn ghost" id="btnClear">清空</button>
         </div>
+        <div id="pending" class="issue-notice" style="display:none;margin-top:14px"></div>
         <h3 style="margin-top:22px">已保存的搭配</h3>
         <div id="saved" style="font-size:14px;color:#8a8378">暂无</div>
       </div>
@@ -175,16 +176,21 @@
       }
     };
 
+    document.getElementById("pending").style.display = "none";
     document.getElementById("btnSave").onclick = async () => {
       if (!picks.length) { toast("先选几道菜", "err"); return; }
       const title = prompt("给这个搭配起个名字：", "我的搭配");
       if (title === null) return;
       try {
-        await api("/api/combos", { method: "POST", body: { title: title || "我的搭配", recipe_ids: picks } });
-        toast("搭配已保存到 GitHub", "ok");
-        loadSaved();
+        const r = await api("/api/combos", { method: "POST", body: { title: title || "我的搭配", recipe_ids: picks } });
+        const box = document.getElementById("pending");
+        box.style.display = "flex";
+        box.innerHTML = `<span class="grow">搭配已生成，请到 GitHub 点绿色 <b>Create</b> 提交，约 1 分钟后出现在「已保存的搭配」。</span>
+          <a class="btn sm" target="_blank" rel="noopener" href="${escapeHtml(r.issue_url)}">前往 GitHub 提交</a>`;
+        toast("已生成保存申请", "ok");
+        setTimeout(loadSaved, 3000);
       } catch (e) {
-        if (e.status === 401) { toast("请先登录并在「存储设置」配置令牌", "err"); }
+        if (e.status === 401) { toast("请先登录", "err"); setTimeout(() => location.href = "/login", 700); }
         else toast(e.message, "err");
       }
     };

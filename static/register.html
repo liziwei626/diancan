@@ -12,6 +12,10 @@
     <div class="auth-wrap">
       <div class="auth-card">
         <h1>注册</h1>
+        <p style="color:#8a8378;font-size:13px;margin-top:0">
+          账号保存在 GitHub 仓库 <code>data/store/users/</code>：提交注册后会打开一个 GitHub Issue 草稿，
+          点绿色 <b>Create</b> 即完成。密码在本页算成哈希，明文不出浏览器。
+        </p>
         <div class="field">
           <label>用户名</label>
           <input type="text" id="username" autocomplete="username" placeholder="至少 3 个字符">
@@ -25,7 +29,8 @@
           <input type="password" id="password" autocomplete="new-password" placeholder="至少 8 个字符">
         </div>
         <div class="form-msg" id="msg"></div>
-        <button class="btn" style="width:100%" id="btn">注册并登录</button>
+        <div id="pending" class="issue-notice" style="display:none"></div>
+        <button class="btn" style="width:100%" id="btn">生成注册 Issue</button>
         <p style="text-align:center;color:#8a8378;margin-top:16px">
           已有账号？<a href="/login">去登录</a>
         </p>
@@ -36,17 +41,21 @@
   <script>
     renderNav("");
     const msg = document.getElementById("msg");
-    if (typeof ensureStoreConfigured === "function") ensureStoreConfigured();
+    const pending = document.getElementById("pending");
     async function doRegister() {
       const username = document.getElementById("username").value.trim();
       const email = document.getElementById("email").value.trim();
       const password = document.getElementById("password").value;
       msg.className = "form-msg"; msg.textContent = "";
+      pending.style.display = "none";
       if (!username || !email || !password) { msg.className = "form-msg error"; msg.textContent = "请填写完整"; return; }
       try {
-        await api("/api/auth/register", { method: "POST", body: { username, email, password } });
-        msg.className = "form-msg ok"; msg.textContent = "注册成功，跳转中…";
-        setTimeout(() => location.href = "/", 500);
+        const r = await api("/api/auth/register", { method: "POST", body: { username, email, password } });
+        msg.className = "form-msg ok"; msg.textContent = "已生成注册申请，请到 GitHub 点 Create 确认";
+        pending.style.display = "flex";
+        pending.innerHTML = `<span class="grow">打开 GitHub 新建 Issue，点绿色 <b>Create</b>；约 1 分钟后即可回到登录页用该账号登录。</span>
+          <a class="btn sm" target="_blank" rel="noopener" href="${escapeHtml(r.issue_url)}">前往 GitHub 提交</a>`;
+        document.getElementById("btn").textContent = "重新生成注册 Issue";
       } catch (e) {
         msg.className = "form-msg error"; msg.textContent = e.message;
       }

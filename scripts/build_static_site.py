@@ -34,7 +34,6 @@ PAGES = [
     "orders.html",
     "admin.html",
     "combo.html",
-    "setup.html",
 ]
 
 STORE_TAG = '<script src="static/js/github-store.js"></script>\n  <script src="static/js/app.js"></script>'
@@ -50,16 +49,13 @@ REPLACEMENTS: list[tuple[str, str]] = [
     ('href="/login"', 'href="login.html"'),
     ('href="/register"', 'href="register.html"'),
     ('href="/admin/orders"', 'href="admin.html"'),
-    ('href="/setup"', 'href="setup.html"'),
     ('href="/"', 'href="index.html"'),
     ('href: "/cart"', 'href: "cart.html"'),
     ('href: "/combo"', 'href: "combo.html"'),
     ('href: "/orders"', 'href: "orders.html"'),
-    ('href: "/setup"', 'href: "setup.html"'),
     ('href: "/"', 'href: "index.html"'),
     ('location.href = "/login"', 'location.href = "login.html"'),
     ('location.href = "/cart"', 'location.href = "cart.html"'),
-    ('location.href = "/setup"', 'location.href = "setup.html"'),
     ('location.href = "/orders"', 'location.href = "orders.html"'),
     ('location.href = "/combo"', 'location.href = "combo.html"'),
     ('location.href = "/"', 'location.href = "index.html"'),
@@ -196,16 +192,30 @@ def load_data() -> tuple[list[dict], dict]:
 
 
 def copy_store_defaults(out: str) -> None:
-    """把仓库里已有的用户/订单数据一并带上（若存在）。"""
-    for sub in ("users", "orders"):
+    """把仓库里已有的用户/订单/搭配数据一并带上，并生成聚合 db.json。"""
+    db: dict = {"users": {}, "orders": {}, "combos": {}}
+    for sub, key in (("users", "users"), ("orders", "orders"), ("combos", "combos")):
         src = os.path.join(DATA, "store", sub)
         if not os.path.isdir(src):
             continue
         dst = os.path.join(out, "data", "store", sub)
         os.makedirs(dst, exist_ok=True)
         for name in os.listdir(src):
-            if name.endswith(".json"):
-                shutil.copyfile(os.path.join(src, name), os.path.join(dst, name))
+            if not name.endswith(".json"):
+                continue
+            shutil.copyfile(os.path.join(src, name), os.path.join(dst, name))
+            try:
+                obj = json.load(open(os.path.join(src, name), encoding="utf-8"))
+            except Exception:  # noqa: BLE001
+                continue
+            if key == "users":
+                if obj.get("username"):
+                    db["users"][str(obj["username"]).lower()] = obj
+            elif obj.get("id") is not None:
+                db[key][str(obj["id"])] = obj
+    os.makedirs(os.path.join(out, "data", "store"), exist_ok=True)
+    with open(os.path.join(out, "data", "store", "db.json"), "w", encoding="utf-8") as f:
+        json.dump(db, f, ensure_ascii=False, indent=2)
 
 
 def main() -> int:

@@ -13,11 +13,13 @@
       <h1>🛒 购物车</h1>
       <button class="btn" id="btnOrder">结算下单</button>
     </div>
+    <div id="pending" class="issue-notice" style="display:none"></div>
     <div id="wrap"><div class="empty">加载中…</div></div>
   </main>
   <script src="/static/js/app.js"></script>
   <script>
     const wrap = document.getElementById("wrap");
+    const pending = document.getElementById("pending");
     let cart = null;
 
     async function load() {
@@ -26,7 +28,6 @@
         render();
       } catch (e) {
         if (e.status === 401) {
-          if (typeof ensureStoreConfigured === "function" && !(await ensureStoreConfigured())) return;
           location.href = "/login";
           return;
         }
@@ -71,11 +72,15 @@
     }
 
     document.getElementById("btnOrder").onclick = async () => {
-      if (!confirm("确认下单？")) return;
+      if (!confirm("确认下单？将生成一个 GitHub Issue 草稿，点 Create 后由 Actions 写入仓库。")) return;
       try {
-        const order = await api("/api/orders", { method: "POST" });
-        toast("下单成功，订单号 #" + order.id, "ok");
-        setTimeout(() => location.href = "/orders", 700);
+        const r = await api("/api/orders", { method: "POST" });
+        pending.style.display = "flex";
+        pending.innerHTML = `<span class="grow">订单已生成（共 ${r.items.reduce((a, b) => a + b.quantity, 0)} 份）。请打开 GitHub 新建 Issue 并点绿色 <b>Create</b> 提交，约 1 分钟后订单进入「我的订单」。</span>
+          <a class="btn sm" target="_blank" rel="noopener" href="${escapeHtml(r.issue_url)}">前往 GitHub 提交</a>`;
+        toast("已生成下单申请", "ok");
+        cart = await api("/api/cart");
+        render();
       } catch (e) { toast(e.message, "err"); }
     };
 

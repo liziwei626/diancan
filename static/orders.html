@@ -9,7 +9,10 @@
 <body>
   <header class="nav"></header>
   <main>
-    <div class="toolbar"><h1>📦 我的订单</h1></div>
+    <div class="toolbar">
+      <h1>📦 我的订单</h1>
+      <button class="btn ghost" id="btnRefresh">刷新</button>
+    </div>
     <div id="wrap"><div class="empty">加载中…</div></div>
   </main>
   <script src="/static/js/app.js"></script>
@@ -20,7 +23,10 @@
     async function load() {
       try {
         const orders = await api("/api/orders");
-        if (!orders.length) { wrap.innerHTML = '<div class="empty">还没有订单，去<a href="/">首页</a>点几道菜吧～</div>'; return; }
+        if (!orders.length) {
+          wrap.innerHTML = '<div class="empty">还没有订单，去<a href="/">首页</a>点几道菜吧～<br>提交 Issue 后约 1 分钟订单会出现在这里。</div>';
+          return;
+        }
         wrap.innerHTML = orders.map(o => `
           <div class="detail" style="margin-bottom:18px;padding:18px 22px">
             <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">
@@ -29,7 +35,7 @@
               <span style="color:#8a8378;font-size:14px;margin-left:auto">${o.created_at ? new Date(o.created_at).toLocaleString() : ""}</span>
             </div>
             <ul style="margin:0;padding-left:18px">
-              ${o.items.map(i => `<li>${escapeHtml(i.recipe_title || ("菜谱#" + i.recipe_id))} × ${i.quantity}</li>`).join("")}
+              ${o.items.map(i => `<li>${escapeHtml(i.recipe_title || i.title || ("菜谱#" + i.recipe_id))} × ${i.quantity}</li>`).join("")}
             </ul>
           </div>`).join("");
       } catch (e) {
@@ -37,6 +43,7 @@
         wrap.innerHTML = `<div class="empty">加载失败：${escapeHtml(e.message)}</div>`;
       }
     }
+    document.getElementById("btnRefresh").onclick = load;
     load();
   </script>
 </body>

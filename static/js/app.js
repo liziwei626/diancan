@@ -37,7 +37,7 @@ function toast(msg, type = "") {
   el.textContent = msg;
   el.className = "toast show " + type;
   clearTimeout(el._t);
-  el._t = setTimeout(() => { el.className = "toast " + type; }, 2400);
+  el._t = setTimeout(() => { el.className = "toast " + type; }, 3200);
 }
 
 function escapeHtml(s) {
@@ -95,25 +95,12 @@ async function renderNav(active) {
     html += `<a class="link" href="/login">登录</a>`;
     html += `<a class="link" href="/register">注册</a>`;
   }
-  // “存储设置”仅在纯静态镜像（注入了 github-store）时出现；正式后端无需令牌
-  if (typeof window.GHStore !== "undefined") {
-    html += `<a class="link" href="/setup" title="配置 GitHub 存储令牌">🔑 存储设置</a>`;
-  }
   nav.innerHTML = html;
   return user;
 }
 
-/* 存储未配置时给出显式引导（登录/注册/下单前必读） */
+/* 全部存储都在 GitHub 仓库里，无需任何令牌；保留函数名供页面兼容调用 */
 async function ensureStoreConfigured() {
-  try {
-    const s = await api("/api/store/status");
-    if (s && s.configured) return true;
-  } catch (e) { /* 真实后端环境下该接口不存在，忽略 */ }
-  if (typeof window.GHStore !== "undefined") {
-    toast("请先到「存储设置」配置 GitHub 令牌", "err");
-    setTimeout(() => { location.href = "/setup"; }, 900);
-    return false;
-  }
   return true;
 }
 

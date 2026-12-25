@@ -10,6 +10,7 @@
   <header class="nav"></header>
   <main>
     <div id="wrap"><div class="empty">加载中…</div></div>
+    <div id="qnotice" class="issue-notice" style="display:none"></div>
   </main>
   <script src="/static/js/app.js"></script>
   <script>
@@ -97,15 +98,19 @@
       try {
         const r = await api("/api/queue", { method: "POST", body: { id: rid } });
         if (r && r.has_detail) { toast("已补全，刷新查看", "ok"); setTimeout(() => location.reload(), 800); return; }
-        toast("已加入队列，后台约 30 分钟内补全", "ok");
+        const box = document.getElementById("qnotice");
+        if (box) {
+          box.style.display = "flex";
+          box.innerHTML = `<span class="grow">已生成补全申请，请到 GitHub 点绿色 <b>Create</b> 提交，约 15 分钟后本页自动补全。</span>
+            <a class="btn sm" target="_blank" rel="noopener" href="${escapeHtml(r.issue_url)}">前往 GitHub 提交</a>`;
+        }
+        toast("已生成补全申请", "ok");
       } catch (e) {
-        toast("后台每 30 分钟自动补全一批，稍后刷新即可", "ok");
+        toast(e.message, "err");
       }
-      setTimeout(() => location.reload(), 25000);
     }
 
     async function addCart(rid) {
-      if (typeof ensureStoreConfigured === "function" && !(await ensureStoreConfigured())) return;
       try {
         await api("/api/cart", { method: "POST", body: { recipe_id: rid, quantity: 1 } });
         toast("已加入购物车", "ok");
