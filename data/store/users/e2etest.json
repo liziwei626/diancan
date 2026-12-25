@@ -1,0 +1,10 @@
+{
+  "username": "e2etest",
+  "email": "e2e_test@example.com",
+  "salt": "c661a10bb4512b55b3b86fa25c4df4cf",
+  "hash": "8debf3dc781a4f184b6a2e913afccaba091816ec19cbbd2e11ab8e14e61ea498",
+  "iterations": 150000,
+  "role": "user",
+  "github_login": "liziwei626",
+  "created_at": "2026-12-25T03:27:25+00:00"
+}
